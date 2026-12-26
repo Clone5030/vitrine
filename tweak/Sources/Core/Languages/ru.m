@@ -13,6 +13,7 @@ const char *const SGLanguage_ru[] = {
     "Move to Top", "Переместить в начало",
     "Go to Album", "К альбому",
     "Go to Artist", "К исполнителю",
+    "Go to Show", "К подкасту",
     "Could not add to the queue", "Не удалось добавить в очередь",
     "Clear queue", "Очистить очередь",
     "Clear queue?", "Очистить очередь?",

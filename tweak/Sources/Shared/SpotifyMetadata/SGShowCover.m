@@ -2,6 +2,8 @@
 
 // spotify.metadata.Show.cover_image, ImageGroup.image, Image.file_id and .width.
 enum { kShowCover = 69, kGroupImage = 1, kImageFile = 1, kImageWidth = 3 };
+// spotify.metadata.Episode.cover_image, an ImageGroup too.
+enum { kEpisodeCover = 68, kRowWidth = 144 };
 // spotify.metadata.Track.album and Album.cover_group.
 enum { kTrackAlbum = 3, kAlbumCovers = 17 };
 
@@ -13,23 +15,33 @@ static NSString *idOf(NSData *file) {
     return digits;
 }
 
-NSString *SGShowCoverIn(NSData *reply) {
-    __block NSData *file = nil;
-    __block uint64_t widest = 0;
-    SGMetadataEach(reply, ^(NSString *uri, uint64_t kind, NSArray<SGPBField *> *message) {
-        if (kind != SGMetadataShow) return;
-        for (SGPBField *image in SGPBParse(SGPBFirst(message, kShowCover).payload)) {
-            if (image.number != kGroupImage || image.wire != 2) continue;
-            NSArray<SGPBField *> *fields = SGPBParse(image.payload);
-            NSData *candidate = SGPBFirst(fields, kImageFile).payload;
-            // A sint32, so twice the width: the order is the same.
-            uint64_t width = SGPBFirst(fields, kImageWidth).varint;
-            if (candidate.length != 20 || (file && width <= widest)) continue;
-            file = candidate;
-            widest = width;
-        }
-    });
+// Of an ImageGroup, the narrowest picture of `width` pixels or more, else the widest.
+static NSString *pictureIn(NSData *group, uint64_t width) {
+    NSData *file = nil;
+    uint64_t best = 0;
+    for (SGPBField *image in SGPBParse(group)) {
+        if (image.number != kGroupImage || image.wire != 2) continue;
+        NSArray<SGPBField *> *fields = SGPBParse(image.payload);
+        NSData *candidate = SGPBFirst(fields, kImageFile).payload;
+        uint64_t wide = SGPBFirst(fields, kImageWidth).varint / 2;   // a sint32
+        BOOL better = best < width ? wide > best : wide >= width && wide < best;
+        if (candidate.length != 20 || (file && !better)) continue;
+        file = candidate;
+        best = wide;
+    }
     return idOf(file);
+}
+
+NSString *SGShowCoverIn(NSData *reply) {
+    __block NSString *cover = nil;
+    SGMetadataEach(reply, ^(NSString *uri, uint64_t kind, NSArray<SGPBField *> *message) {
+        if (kind == SGMetadataShow && !cover) cover = pictureIn(SGPBFirst(message, kShowCover).payload, UINT64_MAX);
+    });
+    return cover;
+}
+
+NSString *SGEpisodeCoverIn(NSArray<SGPBField *> *episode) {
+    return pictureIn(SGPBFirst(episode, kEpisodeCover).payload, kRowWidth);
 }
 
 NSString *SGTrackCoverIn(NSArray<SGPBField *> *track) {

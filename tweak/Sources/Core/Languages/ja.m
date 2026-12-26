@@ -12,6 +12,7 @@ const char *const SGLanguage_ja[] = {
     "Move to Top", "先頭に移動",
     "Go to Album", "アルバムに移動",
     "Go to Artist", "アーティストに移動",
+    "Go to Show", "ポッドキャストに移動",
     "Could not add to the queue", "キューに追加できませんでした",
     "Clear queue", "キューを消去",
     "Clear queue?", "キューを消去しますか？",

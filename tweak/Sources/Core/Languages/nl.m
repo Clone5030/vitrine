@@ -12,6 +12,7 @@ const char *const SGLanguage_nl[] = {
     "Move to Top", "Zet bovenaan",
     "Go to Album", "Ga naar album",
     "Go to Artist", "Ga naar artiest",
+    "Go to Show", "Ga naar podcast",
     "Could not add to the queue", "Kan niet toevoegen aan de wachtrij",
     "Clear queue", "Wachtrij wissen",
     "Clear queue?", "Wachtrij wissen?",

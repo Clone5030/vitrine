@@ -12,6 +12,7 @@ const char *const SGLanguage_pl[] = {
     "Move to Top", "Przenieś na początek",
     "Go to Album", "Przejdź do albumu",
     "Go to Artist", "Przejdź do wykonawcy",
+    "Go to Show", "Przejdź do podcastu",
     "Could not add to the queue", "Nie udało się dodać do kolejki",
     "Clear queue", "Wyczyść kolejkę",
     "Clear queue?", "Wyczyścić kolejkę?",

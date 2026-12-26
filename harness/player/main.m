@@ -9,6 +9,7 @@
 //              footer's glyphs take their touches, at 3 s and again after a switch to video and back at 5
 //     scroll   the list moved up and down in code; the log says whether it stayed at its top, then a scrub of
 //              the progress bar begun and ended in code; the log says whether it held the list's pan
+//     podcast  the queue over an episode's transcript, with episodes in it (queue.m); the log says PASS or FAIL
 //     cover    the lyric preview given room under a smaller cover, as Spotify lays a track with lyrics out;
 //              the log says whether the cover took that room back, PASS or FAIL
 //     immersive the lyrics left alone: what fades, where the lines go, the tap that brings the controls
@@ -79,6 +80,7 @@ NSUInteger SGRHarnessDJRefused(void);
 void SGRHarnessDJAsked(BOOL asked);
 
 void SGRHarnessRunQueue(UIWindow *window);   // queue.m
+void SGRHarnessRunPodcast(UIWindow *window, UIView *list, UIView *title);
 
 static NSString *scenario(void) {
     const char *value = getenv("HARNESS_SCENARIO");
@@ -275,6 +277,8 @@ static NSString *colorName(UIImage *image) {
 
 @interface _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl : UICollectionViewCell @end
 @implementation _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl @end
+@interface _TtC24Transcript_ReadAlongImpl25ReadAlongContentLayerCell : UICollectionViewCell @end
+@implementation _TtC24Transcript_ReadAlongImpl25ReadAlongContentLayerCell @end
 
 @interface _TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController : UIViewController @end
 @implementation _TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController @end
@@ -747,6 +751,17 @@ static UIViewController *playerPage(void) {
         cell.hidden = YES;
         chipLabel.text = @"  \u266B  Switch to audio";
     }
+    // An episode's transcript: a cell of its own in front of the hidden cover's, and no size for the small cover (recorded on
+    // Spotify 9.1.90).
+    if ([scenario() isEqualToString:@"podcast"]) {
+        cell.hidden = YES;
+        UIView *words = box(covers, _TtC24Transcript_ReadAlongImpl25ReadAlongContentLayerCell.class, covers.bounds, @"nowplaying-contentlayer-cell-5000");
+        UIView *card = box(words, UIView.class, CGRectMake(16, bandTop, W - 32, bandHeight), @"readalong-card-view");
+        card.backgroundColor = [UIColor colorWithRed:0.34 green:0.49 blue:0.51 alpha:1];
+        card.layer.cornerRadius = 12;
+        box(miniCover, _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView.class, CGRectZero, nil);
+        miniCover.hidden = YES;
+    }
     UIView *spacer = box(infoInner, UIView.class, CGRectZero, nil);
     UIView *titleElement = box(infoInner, UIView.class, CGRectMake(12, 0, titleWidth, 48), nil);
     UIView *titleContainer = box(titleElement, MockTrackInfo.class, titleElement.bounds, nil);
@@ -894,6 +909,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"video"]) [self runVideoChecksWithCover:miniCover title:titleElement];
     else if ([scenario() isEqualToString:@"height"]) [self runHeightChecks];
     else if ([scenario() isEqualToString:@"queue"]) SGRHarnessRunQueue(self.window);
+    else if ([scenario() isEqualToString:@"podcast"]) SGRHarnessRunPodcast(self.window, covers, titleElement);
     else if ([scenario() isEqualToString:@"still"]) { chip.hidden = YES; }   // for a picture of the player as it is
     // Opened, closed and opened again, so a screenshot can be taken of each state and of the move itself.
     else for (NSNumber *at in @[@2, @6, @10]) {

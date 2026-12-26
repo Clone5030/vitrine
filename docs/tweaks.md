@@ -1324,10 +1324,12 @@ Redesigned:
                   above, then what the listener queued, the rest of the album or playlist and autoplay's. A tap plays a song, the handle
                   moves it inside its part, a swipe removes it, and Clear queue empties the listener's part. A held
                   row opens the system's menu: Move to Top (of its part), Go to Album, Go to Artist, Share and Remove, and for a song that
-                  played Add to Queue in place of the first and the last. A file on the phone has no page and no link. VoiceOver has the
+                  played Add to Queue in place of the first and the last. An episode has its show's name under its own and Go to Show
+                  for the album and the artist. A file on the phone has no page and no link. VoiceOver has the
                   menu's actions, and Move up and Move down. Every edit goes through Shared/Player/SGQueueEdit.h, which fetches Spotify's queue again right before it writes
                   and writes nothing when that no longer begins with the songs shown (harness/queue-edit). The view is made as it opens and
-                  let go as it closes. With Spotify's DJ or Vitrine DJ, in a Jam and in landscape the button opens Spotify's page.
+                  let go as it closes. An episode's transcript (Transcript_ReadAlongImpl.ReadAlongContentLayerCell, recorded on 9.1.90) is in the
+                  cover's place with no cover anywhere, so the thumbnail fades in where it stands. With Spotify's DJ or Vitrine DJ, in a Jam and in landscape the button opens Spotify's page.
                   A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
                   the hooks reach, declines while the redesign runs, so the track falls to Spotify's other Free mode,
                   built from the units the redesign styles (PlayerFree.x, read from the binary, not yet seen on a Free

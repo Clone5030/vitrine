@@ -12,6 +12,7 @@ const char *const SGLanguage_vi[] = {
     "Move to Top", "Chuyển lên đầu",
     "Go to Album", "Đi tới album",
     "Go to Artist", "Đi tới nghệ sĩ",
+    "Go to Show", "Đi tới podcast",
     "Could not add to the queue", "Không thể thêm vào danh sách chờ",
     "Clear queue", "Xóa hàng đợi",
     "Clear queue?", "Xóa hàng đợi?",

@@ -132,6 +132,10 @@ int main(void) {
         check([SGShowCoverIn(show(11, pictures)) isEqualToString:[@"" stringByPaddingToLength:40 withString:@"ab" startingAtIndex:0]], @"a show's widest cover");
         check(!SGShowCoverIn(show(10, pictures)) && !SGShowCoverIn(show(11, message(@[SGPBString(2, @"Show")]))) && !SGShowCoverIn([NSData data]), @"no cover of another kind, in a show without one or in nothing");
 
+        NSArray<SGPBField *> *(^episode)(NSArray *) = ^(NSArray *images) { return @[SGPBString(2, @"Episode"), SGPBBytes(68, message(images))]; };
+        check([SGEpisodeCoverIn(episode(@[SGPBBytes(1, picture(0x22, 64)), SGPBBytes(1, picture(0xab, 640)), SGPBBytes(1, picture(0x11, 300))])) hasPrefix:@"1111"], @"an episode's cover is the smallest that fills a row");
+        check([SGEpisodeCoverIn(episode(@[SGPBBytes(1, picture(0x22, 64)), SGPBBytes(1, picture(0x11, 100))])) hasPrefix:@"1111"] && !SGEpisodeCoverIn(@[SGPBString(2, @"Episode")]), @"the widest where all are smaller, none without one");
+
         NSArray<SGPBField *> *track = @[SGPBString(2, @"Song"), SGPBBytes(3, message(@[SGPBString(2, @"Album"), SGPBBytes(17, message(@[SGPBBytes(1, picture(0x11, 300)), SGPBBytes(1, picture(0xab, 640))]))]))];
         check([SGTrackCoverIn(track) isEqualToString:[@"" stringByPaddingToLength:40 withString:@"11" startingAtIndex:0]], @"a song's cover is the first of its album's");
         check(!SGTrackCoverIn(@[SGPBString(2, @"Song")]) && !SGTrackCoverIn(@[SGPBBytes(3, message(@[SGPBBytes(17, message(@[SGPBBytes(1, message(@[SGPBBytes(1, [NSData dataWithBytes:"ab" length:2])]))]))]))]), @"none without an album, or with an id of another length");

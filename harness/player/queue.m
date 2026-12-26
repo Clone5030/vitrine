@@ -58,6 +58,14 @@ static SPTPlayerTrack *bare(NSString *address, NSString *title) {
     [made setValue:@{} forKey:@"metadata"];
     return made;
 }
+// An episode, whose show is where a song has its album. It has no artist.
+static SPTPlayerTrack *episode(NSString *title, NSString *show, NSString *provider, NSUInteger number) {
+    SPTPlayerTrack *made = track(title, nil, provider, number);
+    [made setValue:[NSString stringWithFormat:@"spotify:episode:queue%lu", (unsigned long)number] forKey:@"URI"];
+    [made setValue:@{@"image_url": [NSString stringWithFormat:@"https://queue.harness/%lu", (unsigned long)number], @"album_title": show,
+                     @"album_uri": [NSString stringWithFormat:@"spotify:show:of%lu", (unsigned long)number]} forKey:@"metadata"];
+    return made;
+}
 @implementation SPTPlayerTrack (SGRHarnessQueue)
 + (instancetype)trackWithURI:(NSURL *)uri andUID:(NSString *)uid {
     SPTPlayerTrack *made = bare(uri.absoluteString, @"Added");
@@ -118,14 +126,28 @@ static NSString *sg_notice;
 
 static SGRHarnessQueuePlayer *sg_player;
 id SGPlayer(void) { return sg_player; }
-// Knows one song: its name, its album's id and its artist's.
+// Knows one song and one episode: the name, and the ids of the album and the artist, or of the show. Each is given to who asks
+// for its own kind.
+static NSString *const kShow = @"spotify:show:46hPigVh6eyAF7BtI3knwF";
 void SGSpotifyMetadata(NSData *body, void (^done)(NSData *, NSInteger, NSError *)) {
     NSData *(^one)(uint32_t, NSData *) = ^(uint32_t number, NSData *payload) { return SGPBSerialize(@[SGPBBytes(number, payload)]); };
-    uint8_t artist[16] = {0x86, 0xc2, 0x6e, 0x81, 0x6d, 0x60, 0x44, 0xf4, 0xb1, 0x4e, 0x28, 0x1b, 0x02, 0x67, 0xf9, 0x15}, album[16] = {0};
+    uint8_t artist[16] = {0x86, 0xc2, 0x6e, 0x81, 0x6d, 0x60, 0x44, 0xf4, 0xb1, 0x4e, 0x28, 0x1b, 0x02, 0x67, 0xf9, 0x15}, album[16] = {0}, picture[20] = {0xab};
     NSArray *band = @[SGPBBytes(1, [NSData dataWithBytes:artist length:16]), SGPBString(2, @"Far Away Band")];
+    NSArray *show = @[SGPBBytes(1, [NSData dataWithBytes:artist length:16]), SGPBString(2, @"Far Away Radio")];
     NSData *song = SGPBSerialize(@[SGPBString(2, @"Far Away Song"), SGPBBytes(3, one(1, [NSData dataWithBytes:album length:16])), SGPBBytes(4, SGPBSerialize(band))]);
-    NSData *data = SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, 200)])), SGPBString(2, @"spotify:track:faraway"), SGPBBytes(3, one(2, song))]);
-    done(one(2, SGPBSerialize(@[SGPBVarint(2, SGMetadataTrack), SGPBBytes(3, data)])), 200, nil);
+    NSData *episode = SGPBSerialize(@[SGPBString(2, @"Far Away Talk"), SGPBBytes(68, one(1, one(1, [NSData dataWithBytes:picture length:20]))), SGPBBytes(71, SGPBSerialize(show))]);
+    NSMutableArray<SGPBField *> *answers = [NSMutableArray array];
+    for (SGPBField *asked in SGPBParse(body)) {
+        if (asked.number != 2) continue;
+        NSArray<SGPBField *> *fields = SGPBParse(asked.payload);
+        NSString *uri = SGPBText(SGPBFirst(fields, 1));
+        uint64_t kind = SGPBFirst(SGPBParse(SGPBFirst(fields, 2).payload), 1).varint;
+        NSData *known = kind == 10 && [uri isEqualToString:@"spotify:track:faraway"] ? song : kind == 12 && [uri isEqualToString:@"spotify:episode:faraway"] ? episode : nil;
+        if (!known) continue;
+        NSData *data = SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, 200)])), SGPBString(2, uri), SGPBBytes(3, one(2, known))]);
+        [answers addObject:SGPBBytes(2, SGPBSerialize(@[SGPBVarint(2, kind), SGPBBytes(3, data)]))];
+    }
+    done(SGPBSerialize(answers), 200, nil);
 }
 
 @interface SGRHarnessCovers : NSURLProtocol
@@ -474,6 +496,96 @@ void SGRHarnessRunQueue(UIWindow *window) {
     });
     checkMenu(window, then);
     then(1, ^{
+        NSLog(@"[harness] queue checks: %lu of %lu right -- %@", (unsigned long)sg_right, (unsigned long)sg_all, sg_right == sg_all ? @"PASS" : @"FAIL");
+    });
+}
+
+// The queue over an episode whose transcript is in the cover's place, with episodes in it.
+void SGRHarnessRunPodcast(UIWindow *window, UIView *list, UIView *title) {
+    [NSURLProtocol registerClass:SGRHarnessCovers.class];
+    sg_player = [SGRHarnessQueuePlayer new];
+    SPTPlayerQueueImplementation *queue = [SPTPlayerQueueImplementation new];
+    queue.track = episode(@"The Tide Tables", @"Harbor Talk", @"context", 1);
+    queue.prevTracks = @[episode(@"Rope and Tar", @"Harbor Talk", @"context", 2)];
+    queue.nextTracks = @[episode(@"Two Lighthouses", @"Night Watch", @"queue", 4), track(@"Sundial", @"Oskar Lind", @"queue", 6), episode(@"Salt", @"Harbor Talk", @"context", 10),
+                         bare(@"spotify:episode:faraway", nil), bare(@"spotify:track:faraway", nil)];
+    sg_player.held = queue;
+    __block double at = 2;
+    void (^then)(double, dispatch_block_t) = ^(double wait, dispatch_block_t block) {
+        at += wait;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(at * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
+    };
+    NSString *(^under)(NSString *) = ^(NSString *name) { return ((UIListContentConfiguration *)rowNamed(window, name).contentConfiguration).secondaryText; };
+    CGFloat (^titleAt)(void) = ^{ return CGRectGetMinX([title convertRect:title.bounds toView:nil]); };
+    __block CGFloat rest = 0;
+    then(0, ^{
+        [SGPlayerState().track setValue:@"uid1" forKey:@"UID"];
+        [SGPlayerState().track setValue:@"spotify:episode:queue1" forKey:@"URI"];
+        SGReportPlayerStateAgain();
+        rest = titleAt();
+        tapIdentifier(window, @"QueueButtonNowPlaying");
+    });
+    then(1.5, ^{
+        check(SGRPlayerQueueOpen() && find(window, SGRQueueView.class), @"it opens over an episode's transcript");
+        UIView *stage = find(window, SGRQueueView.class).superview, *thumb = [stage.superview valueForKey:@"thumb"];
+        CGRect small = [thumb convertRect:thumb.bounds toView:nil];
+        check(list.alpha == 0, @"which goes");
+        check(fabs(small.size.width - 72) < 0.1 && thumb.alpha == 1 && fabs(small.origin.x - rest) < 0.6, [NSString stringWithFormat:@"the cover is the thumbnail (%@)", NSStringFromCGRect(small)]);
+        check(titleAt() > CGRectGetMaxX(small), @"with the title beside it");
+        // As it is drawn, under the thumbnail's scale: a song's is about 5 points wide.
+        UIView *plate = SGFirstView(thumb, ^BOOL(UIView *view) { return view.layer.shadowOpacity > 0; });
+        CGFloat shadow = plate.layer.shadowRadius * small.size.width / thumb.bounds.size.width;
+        check(plate && shadow > 3 && shadow < 7, [NSString stringWithFormat:@"and a song's shadow, %.1f wide", shadow]);
+        check([under(@"Two Lighthouses") isEqualToString:@"Night Watch"], @"an episode has its show's name under it");
+        check([under(@"Far Away Talk") isEqualToString:@"Far Away Radio"], @"also one Spotify gives as an address alone");
+        check([under(@"Far Away Song") isEqualToString:@"Far Away Band"], @"and a song beside it its artist");
+        check([offers(window, @"Salt") isEqualToString:@"Go to Show, Share | Remove"] && [offers(window, @"Far Away Talk") isEqualToString:@"Move to Top | Go to Show, Share | Remove"],
+              @"an episode's menu has its show");
+        check([spoken(window, @"Salt") isEqualToString:@"Move up, Move down, Go to Show, Share, Remove"], @"VoiceOver has the same");
+        [choice(window, @"Two Lighthouses", @"Go to Show") performWithSender:nil target:nil];
+        check([sgr_harnessOpened.absoluteString isEqualToString:@"spotify:show:of4"], @"Go to Show opens it");
+        [choice(window, @"Far Away Talk", @"Go to Show") performWithSender:nil target:nil];
+        check([sgr_harnessOpened.absoluteString isEqualToString:kShow], @"also the one with an address alone");
+        UICollectionView *rows = listIn(window);
+        rows.contentOffset = CGPointZero;
+        [rows layoutIfNeeded];
+        check([offers(window, @"Rope and Tar") isEqualToString:@"Add to Queue | Go to Show, Share"], @"a played episode can be queued again");
+        [choice(window, @"Rope and Tar", @"Add to Queue") performWithSender:nil target:nil];
+    });
+    then(1, ^{
+        check([SGURIString(sg_player.held.nextTracks[2].URI) isEqualToString:@"spotify:episode:queue2"], @"and is");
+        [choice(window, @"Rope and Tar", @"Share") performWithSender:nil target:nil];
+    });
+    then(1.5, ^{
+        UIViewController *top = SGTopController();
+        NSArray *items = [top isKindOfClass:UIActivityViewController.class] ? [top valueForKey:@"activityItems"] : nil;
+        check([items isEqual:@[[NSURL URLWithString:@"https://open.spotify.com/episode/queue2"]]], @"Share has the episode's link");
+        [top.presentingViewController dismissViewControllerAnimated:NO completion:nil];
+    });
+    then(1, ^{ tapIdentifier(window, @"QueueButtonNowPlaying"); });
+    then(1.5, ^{
+        check(!SGRPlayerStageOpen() && list.alpha == 1 && fabs(titleAt() - rest) < 0.6, @"the button brings the transcript back");
+        tapIdentifier(window, @"QueueButtonNowPlaying");
+    });
+    then(1.5, ^{
+        // A song comes on, whose cover takes the transcript's place in the list, and then an episode again.
+        check(SGRPlayerQueueOpen(), @"open as the song changes");
+        for (UIView *cell in list.subviews) cell.hidden = [cell.accessibilityIdentifier hasSuffix:@"-5000"];
+        [window setNeedsLayout];
+        [list.superview.superview setNeedsLayout];
+    });
+    void (^same)(NSString *) = ^(NSString *what) {
+        UIView *thumb = [find(window, SGRQueueView.class).superview.superview valueForKey:@"thumb"];
+        CGRect small = [thumb convertRect:thumb.bounds toView:nil];
+        check(SGRPlayerQueueOpen() && list.alpha == 0 && fabs(small.size.width - 72) < 0.1 && fabs(small.origin.x - rest) < 0.6 && titleAt() > CGRectGetMaxX(small), what);
+    };
+    then(1, ^{
+        same(@"a song after the episode leaves the queue as it stands");
+        for (UIView *cell in list.subviews) cell.hidden = ![cell.accessibilityIdentifier hasSuffix:@"-5000"];
+        [list.superview.superview setNeedsLayout];
+    });
+    then(1, ^{
+        same(@"and an episode after the song");
         NSLog(@"[harness] queue checks: %lu of %lu right -- %@", (unsigned long)sg_right, (unsigned long)sg_all, sg_right == sg_all ? @"PASS" : @"FAIL");
     });
 }

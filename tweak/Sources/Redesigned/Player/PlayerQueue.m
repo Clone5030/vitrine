@@ -71,8 +71,8 @@ BOOL SGRPlayerQueueFits(void) {
 
 // Songs far down the queue come as an address alone.
 @interface SGRQueueSong : NSObject
-@property (nonatomic, copy) NSString *title, *artist;
-@property (nonatomic, copy) NSString *albumURI, *artistURI;
+@property (nonatomic, copy) NSString *title, *artist;             // the artist of an episode is its show
+@property (nonatomic, copy) NSString *albumURI, *artistURI, *showURI;
 @property (nonatomic) NSURL *cover;
 @end
 @implementation SGRQueueSong
@@ -95,6 +95,30 @@ static SGRQueueSong *songIn(NSArray<SGPBField *> *track) {
     NSString *cover = SGTrackCoverIn(track);
     if (cover) song.cover = SGSongCoverURL(cover);
     return song;
+}
+
+// spotify.metadata.Episode and .Show.
+enum { kEpisodeName = 2, kEpisodeShow = 71, kShowName = 2 };
+
+static SGRQueueSong *episodeIn(NSArray<SGPBField *> *episode) {
+    SGRQueueSong *song = [SGRQueueSong new];
+    NSArray<SGPBField *> *show = SGPBParse(SGPBFirst(episode, kEpisodeShow).payload);
+    song.title = SGPBText(SGPBFirst(episode, kEpisodeName));
+    song.artist = SGPBText(SGPBFirst(show, kShowName));
+    song.showURI = SGMetadataURI(@"show", SGPBFirst(show, kID).payload);
+    NSString *cover = SGEpisodeCoverIn(episode);
+    if (cover) song.cover = SGSongCoverURL(cover);
+    return song;
+}
+
+static BOOL isEpisode(NSString *address) {
+    return [address hasPrefix:@"spotify:episode:"];
+}
+
+// An episode has its show where a song has its album.
+static NSString *showOf(SPTPlayerTrack *episode) {
+    NSString *show = SGURIString(episode.metadata[@"album_uri"]);
+    return [show hasPrefix:@"spotify:show:"] ? show : nil;
 }
 
 #pragma mark - the list
@@ -267,11 +291,12 @@ static const NSInteger kPlayed = -1;
     cell.identifier = identifier;
     SPTPlayerTrack *track = _tracks[identifier];
     SGRQueueSong *song = _songs[SGURIString(track.URI) ?: @""];
+    NSString *by = track.artistName.length ? track.artistName : isEpisode(SGURIString(track.URI)) ? track.metadata[@"album_title"] : nil;
     BOOL played = [identifier hasPrefix:@"<"];
     BOOL large = UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
     UIListContentConfiguration *content = UIListContentConfiguration.subtitleCellConfiguration;
     content.text = track.trackTitle.length ? track.trackTitle : song.title ?: @" ";   // a row keeps its height until the name is there
-    content.secondaryText = track.artistName.length ? track.artistName : song.artist ?: @" ";
+    content.secondaryText = by.length ? by : song.artist ?: @" ";
     content.textProperties.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
     content.textProperties.color = played ? SGRSecondary() : SGRPrimary();
     content.textProperties.numberOfLines = large ? 3 : 1;
@@ -587,7 +612,13 @@ static const NSInteger kPlayed = -1;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
 }
 
-// The songs without a name from `path` on, together, each asked for once while the list is open.
+// Whether the server knows more of a song or an episode than the queue has: Spotify gives those far down it as an address alone.
+static BOOL lacks(SPTPlayerTrack *track) {
+    NSString *address = SGURIString(track.URI);
+    return !track.trackTitle.length && ([address hasPrefix:@"spotify:track:"] || isEpisode(address));
+}
+
+// The songs and episodes without a name from `path` on, together, each asked for once while the list is open.
 - (void)nameFrom:(NSIndexPath *)path {
     _asking = NO;
     NSMutableArray<NSString *> *addresses = [NSMutableArray array];
@@ -595,16 +626,23 @@ static const NSInteger kPlayed = -1;
     NSUInteger from = [all indexOfObject:[_source itemIdentifierForIndexPath:path] ?: @""];
     for (NSUInteger i = from; i < all.count && addresses.count < kAskedAtOnce; i++) {
         NSString *address = SGURIString(_tracks[all[i]].URI);
-        if (_tracks[all[i]].trackTitle.length || ![address hasPrefix:@"spotify:track:"] || [_asked containsObject:address]) continue;
+        if (!lacks(_tracks[all[i]]) || [_asked containsObject:address]) continue;
         [_asked addObject:address];
         [addresses addObject:address];
     }
+    NSIndexSet *episodes = [addresses indexesOfObjectsPassingTest:^BOOL(NSString *address, NSUInteger i, BOOL *stop) { return isEpisode(address); }];
+    [self name:[addresses objectsAtIndexes:episodes] as:SGMetadataEpisode];
+    [addresses removeObjectsAtIndexes:episodes];
+    [self name:addresses as:SGMetadataTrack];
+}
+
+- (void)name:(NSArray<NSString *> *)addresses as:(uint64_t)wanted {
     if (!addresses.count) return;
     __weak SGRQueueView *weakSelf = self;
-    SGSpotifyMetadata(SGMetadataRequest(addresses, @[@(SGMetadataTrack)]), ^(NSData *data, NSInteger status, NSError *error) {
+    SGSpotifyMetadata(SGMetadataRequest(addresses, @[@(wanted)]), ^(NSData *data, NSInteger status, NSError *error) {
         NSMutableDictionary<NSString *, SGRQueueSong *> *songs = [NSMutableDictionary dictionary];
-        SGMetadataEach(data, ^(NSString *uri, uint64_t kind, NSArray<SGPBField *> *track) {
-            if (kind == SGMetadataTrack) songs[uri] = songIn(track);
+        SGMetadataEach(data, ^(NSString *uri, uint64_t kind, NSArray<SGPBField *> *message) {
+            if (kind == wanted) songs[uri] = kind == SGMetadataEpisode ? episodeIn(message) : songIn(message);
         });
         dispatch_async(dispatch_get_main_queue(), ^{
             SGRQueueView *view = weakSelf;
@@ -620,7 +658,7 @@ static const NSInteger kPlayed = -1;
 
 - (void)collectionView:(UICollectionView *)list willDisplayCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)path {
     NSString *identifier = [_source itemIdentifierForIndexPath:path], *address = SGURIString(_tracks[identifier ?: @""].URI);
-    if (_asking || !address || _tracks[identifier].trackTitle.length || [_asked containsObject:address]) return;
+    if (_asking || !lacks(_tracks[identifier ?: @""]) || [_asked containsObject:address]) return;
     _asking = YES;   // the rows that come up with this one are asked for with it
     dispatch_async(dispatch_get_main_queue(), ^{ [self nameFrom:path]; });
 }
@@ -721,11 +759,11 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
     if (!track) return @[];
     NSString *address = SGURIString(track.URI);
     SGRQueueSong *found = _songs[address ?: @""];
-    BOOL played = [identifier hasPrefix:@"<"], song = [address hasPrefix:@"spotify:track:"];
+    BOOL played = [identifier hasPrefix:@"<"], song = [address hasPrefix:@"spotify:track:"], episode = isEpisode(address);
     __weak SGRQueueView *weakSelf = self;
     NSString *(^now)(void) = [self keyLater:identifier];
     NSMutableArray<UIAction *> *order = [NSMutableArray array], *places = [NSMutableArray array];
-    if (played && song) [order addObject:item(SGL(@"Add to Queue"), @"text.line.last.and.arrowtriangle.forward", ^{ [weakSelf add:address]; })];
+    if (played && (song || episode)) [order addObject:item(SGL(@"Add to Queue"), @"text.line.last.and.arrowtriangle.forward", ^{ [weakSelf add:address]; })];
     if (!played && ![[self partOf:identifier].firstObject isEqualToString:identifier])
         [order addObject:item(SGL(@"Move to Top"), @"arrow.up.to.line", ^{ [weakSelf moveToTop:now()]; })];
     NSString *album = SGURIString(track.metadata[@"album_uri"]) ?: found.albumURI, *artist = SGURIString(track.metadata[@"artist_uri"]) ?: found.artistURI;
@@ -733,8 +771,10 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
         [places addObject:item(SGL(@"Go to Album"), @"square.stack", ^{ SGOpenSpotifyURI([NSURL URLWithString:album]); })];
     if (song && [artist hasPrefix:@"spotify:artist:"])
         [places addObject:item(SGL(@"Go to Artist"), @"music.mic", ^{ SGOpenSpotifyURI([NSURL URLWithString:artist]); })];
-    if (song) [places addObject:item(SGL(@"Share"), @"square.and.arrow.up", ^{
-        SGShareFile([NSURL URLWithString:[@"https://open.spotify.com/track/" stringByAppendingString:[address substringFromIndex:@"spotify:track:".length]]], nil);
+    NSString *show = episode ? showOf(track) ?: found.showURI : nil;
+    if (show) [places addObject:item(SGL(@"Go to Show"), @"square.stack", ^{ SGOpenSpotifyURI([NSURL URLWithString:show]); })];
+    if (song || episode) [places addObject:item(SGL(@"Share"), @"square.and.arrow.up", ^{
+        SGShareFile([NSURL URLWithString:[NSString stringWithFormat:@"https://open.spotify.com/%@/%@", song ? @"track" : @"episode", [address componentsSeparatedByString:@":"].lastObject]], nil);
     })];
     NSMutableArray<NSArray<UIAction *> *> *groups = [NSMutableArray array];
     if (order.count) [groups addObject:order];

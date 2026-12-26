@@ -51,6 +51,9 @@ come late, out of order, or not at all.
   open for a picture instead (`HARNESS_LIGHT=1` in light mode). The log ends with
   `queue checks: n of m right -- PASS` or `FAIL`, and the queue stays open for a picture. `HARNESS_QUEUE=empty` has
   nothing to come, launched with `-NSForceRightToLeftWritingDirection YES -AppleTextDirection YES` it is laid out right to left.
+- `podcast` is that queue over an episode whose transcript is in the cover's place, with episodes in the list. It must open,
+  with the thumbnail and the title where a song's stand, and give the transcript back. An episode has its show under its name
+  and Go to Show in its menu, also one that Spotify gives as an address alone. The log ends as that of `queue` does.
 - `scroll` moves the list up and down in code and logs whether it stayed at its top, then scrubs a mock of
   the progress bar's slider in code (issue #172): the list's pan off while it tracks, back at its end, at a
   cancel and when the slider leaves the window, and a pan that was off already left off. The log ends

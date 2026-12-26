@@ -12,6 +12,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Move to Top", "移到最前",
     "Go to Album", "前往专辑",
     "Go to Artist", "前往艺人",
+    "Go to Show", "前往播客",
     "Could not add to the queue", "无法添加到播放队列",
     "Clear queue", "清空队列",
     "Clear queue?", "清空队列？",

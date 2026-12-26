@@ -12,6 +12,7 @@ const char *const SGLanguage_it[] = {
     "Move to Top", "Sposta in cima",
     "Go to Album", "Vai all'album",
     "Go to Artist", "Vai all'artista",
+    "Go to Show", "Vai al podcast",
     "Could not add to the queue", "Impossibile aggiungere alla coda",
     "Clear queue", "Svuota coda",
     "Clear queue?", "Svuotare la coda?",

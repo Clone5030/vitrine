@@ -12,6 +12,7 @@ const char *const SGLanguage_ko[] = {
     "Move to Top", "맨 위로 이동",
     "Go to Album", "앨범으로 이동",
     "Go to Artist", "아티스트로 이동",
+    "Go to Show", "팟캐스트로 이동",
     "Could not add to the queue", "대기열에 추가하지 못했습니다",
     "Clear queue", "대기열 비우기",
     "Clear queue?", "대기열을 비울까요?",

@@ -294,13 +294,14 @@ static SGRPlayerLyricsOverlay *overlayIn(UIView *host) {
 
 typedef struct {
     BOOL ok;
-    CGRect cover;     // where Spotify draws the cover now, in the player
+    CGRect cover;     // where Spotify draws the cover now, in the player; over a transcript, where it would
     CGRect thumb;     // where it goes
     CGRect stage;     // where the lines go
     CGFloat anchor;   // where the sung line rests, in the player: the same with the lines alone and not
     CGFloat lift;     // how far the title row rises
     CGFloat shift;    // how far the title slides right to clear the thumbnail (left, right to left), 0 when it sits under it
     __unsafe_unretained UIView *small;   // a music video's cover, before the title; none with a song's
+    __unsafe_unretained UIView *words;   // the list of covers while it shows an episode's transcript, with no cover anywhere
 } SGRLyricsLayout;
 
 // What a view's frame would be with the translation this file put on it left out.
@@ -333,9 +334,23 @@ static UIImage *thumbPicture(UIView *small) {
     })).image;
 }
 
-// The list of covers, which draws the video in their place.
+// The list of covers, which draws the video or the transcript in their place.
+static UIView *listIn(UIView *host) {
+    return SGRFindByIdentifier(host, @"nowplaying-contentlayer-collectionview", &kVideoKey);
+}
+
+// Where an episode's transcript is on screen.
+static UIView *transcriptIn(UIView *host) {
+    static Class cell;
+    if (!cell) cell = NSClassFromString(@"_TtC24Transcript_ReadAlongImpl25ReadAlongContentLayerCell");
+    UIView *list = listIn(host);
+    for (UIView *view in list.subviews)
+        if ([view isKindOfClass:cell] && !view.hidden && CGRectIntersectsRect(view.frame, list.bounds)) return list;
+    return nil;
+}
+
 static UIView *coverList(UIView *host, SGRLyricsLayout l) {
-    return l.small ? SGRFindByIdentifier(host, @"nowplaying-contentlayer-collectionview", &kVideoKey) : SGRPlayerCoverList();
+    return l.words ?: l.small ? listIn(host) : SGRPlayerCoverList();
 }
 
 static SGRLyricsLayout layoutIn(UIView *host) {
@@ -343,10 +358,11 @@ static SGRLyricsLayout layoutIn(UIView *host) {
     UIView *info = sg_info.viewIfLoaded, *duration = sg_duration.viewIfLoaded, *title = sg_titleElement;
     if (!host || host.bounds.size.height < kLivingHeight || !info || !duration) return l;
     l.small = smallCover();
-    UIView *video = l.small ? coverList(host, l) : nil;
-    CGRect area = video ? SGFrameIn(video, host) : SGRPlayerArtworkAreaIn(host);
+    if (!l.small) l.words = transcriptIn(host);
+    UIView *video = l.small ? coverList(host, l) : nil, *list = l.words ?: video;
+    CGRect area = list ? SGFrameIn(list, host) : SGRPlayerArtworkAreaIn(host);
     // Without the lift of the title row it is in.
-    CGRect cover = video ? CGRectOffset(SGFrameIn(l.small, host), -info.transform.tx, -info.transform.ty) : SGRPlayerCoverFrameIn(host);
+    CGRect cover = video ? CGRectOffset(SGFrameIn(l.small, host), -info.transform.tx, -info.transform.ty) : l.words ? CGRectZero : SGRPlayerCoverFrameIn(host);
     if (CGRectIsNull(area) || area.size.width < 100.0 || CGRectIsNull(cover)) return l;
     CGRect row = untransformed(info, host), bar = untransformed(duration, host);
     // The thumbnail takes the title's own leading edge, so the two line up down the page.
@@ -354,13 +370,18 @@ static SGRLyricsLayout layoutIn(UIView *host) {
     if (mirrored(title)) leading = CGRectGetMaxX(untransformed(title, host)) - kThumbSide;
     // The small cover has that edge already.
     if (video) leading = mirrored(title) ? CGRectGetMaxX(cover) - kThumbSide : CGRectGetMinX(cover);
-    l.cover = cover;
     // Never over the header row: in an iPad's player column the nearest view as wide as the player is the whole
     // column, so the band began at its top and the thumbnail and title covered the header's buttons.
     UIView *header = sg_header.viewIfLoaded;
     CGFloat bandTop = CGRectGetMinY(area);
     if (header.window == host.window) bandTop = MAX(bandTop, CGRectGetMaxY(untransformed(header, host)));
     l.thumb = CGRectMake(leading, bandTop + kThumbTop, kThumbSide, kThumbSide);
+    if (l.words) {
+        // As large as a song's, so that shrinking it leaves the thumbnail the same shadow and corners.
+        CGFloat side = MIN(area.size.width - 2 * SGRSideMargin, CGRectGetMinY(row) - bandTop);
+        cover = CGRectMake(CGRectGetMidX(area) - side / 2, bandTop, side, side);
+    }
+    l.cover = cover;
     // Beside the thumbnail when the title can be moved clear of it, under it when it cannot be found.
     CGFloat top = title ? CGRectGetMidY(l.thumb) - row.size.height / 2 : CGRectGetMaxY(l.thumb) + SGRGrid;
     l.lift = top - CGRectGetMinY(row);
@@ -904,8 +925,8 @@ static void setOpen(BOOL open, BOOL animated) {
     if (l.ok) place(overlay, host, l);
     CGAffineTransform away = thumbTransform(l);
     // Over an animated artwork or a full width cover the card is hidden, so the thumbnail fades where it sits rather than flying
-    // to or from an empty slot. Under a style there is no slot at all.
-    BOOL fades = styled || SGRPlayerCoverReplaced();
+    // to or from an empty slot. Under a style, and with a transcript, there is no slot at all.
+    BOOL fades = styled || l.words || SGRPlayerCoverReplaced();
     // The state it starts from, so the animation has both ends of every value and nothing jumps into it.
     overlay.thumb.transform = open && !fades ? CGAffineTransformIdentity : away;
     overlay.thumb.alpha = open && fades ? 0 : 1;
@@ -920,10 +941,10 @@ static void setOpen(BOOL open, BOOL animated) {
         // Spotify's cover goes the moment the redesign's own takes its place: the same picture at the
         // same size with the same corners, so there is nothing to see in the swap. Coming back it waits
         // for the thumbnail to land on it, or the two would be on screen at once, one of them half size.
-        if (!l.small) [overlay hideCoverList:SGRPlayerCoverList()];
+        if (!l.small && !l.words) [overlay hideCoverList:SGRPlayerCoverList()];
         [overlay hideSmallCover:l.small];
     }
-    UIView *video = l.small ? coverList(host, l) : nil;
+    UIView *video = l.small || l.words ? coverList(host, l) : nil;
 
     // The style still covers the title row as the lyrics open, and covers it again before it goes back (settled).
     if (styled && open) [UIView performWithoutAnimation:^{ placeTitleRow(l); }];
@@ -950,8 +971,8 @@ static void setOpen(BOOL open, BOOL animated) {
     void (^settled)(BOOL) = ^(BOOL finished) {
         if (sg_lyricsTransition != transition) return;
         sg_moving = NO;
-        // The video, its chip and the small cover have left VoiceOver's reach, or are back in it.
-        if (l.small) UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
+        // The video, its chip and the small cover, or the transcript, have left VoiceOver's reach, or are back in it.
+        if (video) UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
         if (open) return;
         if (styled) [UIView performWithoutAnimation:^{ placeTitleRow(l); }];
         [overlay restoreCovers];
