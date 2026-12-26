@@ -47,9 +47,9 @@ static const int kCombined[] = {SGSingModelFull, SGSingModelStems};
 
 // Indexed by SGSingModelKind. The full model's names are the ones it had before there was a choice.
 static const SGModelFiles kModels[] = {
-    {@"separator-ane.mlmodelc", @"download-ane", @"spotifyglass.sing.downloadPaused", kFullFiles, kFileCount},
-    {@"separator-light.mlmodelc", @"download-light", @"spotifyglass.sing.light.downloadPaused", kLightFiles, kFileCount},
-    {@"separator-stems.mlmodelc", @"download-stems", @"spotifyglass.sing.stems.downloadPaused", kStemsFiles, kFileCount},
+    {@"separator-ane.mlmodelc", @"download-ane", @"spotifyglass.sing.downloadPaused", kFullFiles, .count = kFileCount},
+    {@"separator-light.mlmodelc", @"download-light", @"spotifyglass.sing.light.downloadPaused", kLightFiles, .count = kFileCount},
+    {@"separator-stems.mlmodelc", @"download-stems", @"spotifyglass.sing.stems.downloadPaused", kStemsFiles, .count = kFileCount},
     {.folder = @"separator-ane.mlmodelc with separator-stems.mlmodelc", .partCount = 2, .parts = kCombined},
 };
 // The old model's, checked by size only: it was checked as it came in.

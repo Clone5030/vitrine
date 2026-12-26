@@ -271,7 +271,7 @@ static id node(SGLFReader *r, NSUInteger indent) {
 
 // The document as dictionaries, arrays and strings; nil when it is not YAML this reads.
 static id parseYAML(NSString *yaml) {
-    SGLFReader reader = {[NSMutableArray array]}, *r = &reader;
+    SGLFReader reader = {.rows = [NSMutableArray array]}, *r = &reader;
     for (NSString *row in [yaml componentsSeparatedByString:@"\n"]) {
         [r->rows addObject:[row hasSuffix:@"\r"] ? [row substringToIndex:row.length - 1] : row];
     }

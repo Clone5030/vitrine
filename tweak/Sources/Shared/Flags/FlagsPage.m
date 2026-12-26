@@ -224,7 +224,7 @@ static const CGFloat kControlWidth = 144;
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Force") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *text = weakAlert.textFields.firstObject.text;
         if (!text.length) return;
-        NSInteger number;
+        NSInteger number = 0;
         NSScanner *scanner = [NSScanner scannerWithString:text];
         if (flag->type == SGFlagInt && !([scanner scanInteger:&number] && scanner.atEnd)) return;
         [self store:flag->type == SGFlagInt ? @(number) : text forKey:key row:path.row];

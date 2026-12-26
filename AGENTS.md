@@ -91,6 +91,7 @@ runs the source checks first, and every pull request runs both. An error names w
 | What is kept of one account's listening is kept with `SGAccount()` and listed in `accounts` (`SGPrefsKeyIsInstallState`) | `scripts/check-mistakes.py`, for the keys listed there |
 | A fix to `ContextMenu.x` or `ContextMenuNative26.x`, or to the native `Album.x` or `Artist.x`, is in both | `scripts/check-change.py` warns, for functions of the same name; other copies: nothing |
 | A name that the iOS 26 SDK lacks (GitHub builds with it) is declared in the file that uses it, behind its `@available` | `scripts/check-sdk.sh`, on a Mac with the macOS 26 SDK in its Command Line Tools; not for the Live Activity's extension. Else only the build job of a pull request |
+| Nothing that may be nil goes where nil may not, such as a font descriptor or a dictionary's value | `scripts/check-nullable.py`, from the warnings of `check-sdk.sh` and of GitHub's build; not for a nil that goes through a local variable or a function of ours first, as neither says that it may be nil |
 | A harness builds after a change to the sources it compiles | `scripts/check-harnesses.sh` |
 | An alert after a file or photo picker waits for the picker: `SGShowNotice` or `SGPresentAfterMenu` | nothing |
 | An answer that comes late is dropped when the song, page or account it was asked for is gone, and a failed request is not kept or shown as "nothing found" | `SGAsk` (`Core/SGAsked.h`) does both, for what its question names: ask through it, with `SGAccount()` in the question where the answer is the account's. Nothing for a request made without it |
@@ -102,7 +103,7 @@ A deliberate exception to a rule of `check-traps.sh` says why in a comment on th
 `// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>`, `// display link: 60 Hz (<why>)`,
 `// appearance: <why not dark>` or `// logged: <why it is safe>`. A timer that repeats says `// repeats:` as well, above that line.
 The cases that were there before the rules of `scripts/check-mistakes.py` are in `scripts/known-mistakes.txt`, which only gets shorter: run the
-script with `--fixed` after you correct one. A new exception is a maintainer's to agree to, and ends on a date: `// allowed <rule> until 2027-03-01: <why>, <who agreed>` at the end of the
+script with `--fixed` after you correct one. `scripts/known-nullable.txt` is the same for `check-nullable.py`, a count for each file. A new exception is a maintainer's to agree to, and ends on a date: `// allowed <rule> until 2027-03-01: <why>, <who agreed>` at the end of the
 line. The other rules have no exception. When a mistake happens a second time, add its rule here with a check that fails on it.
 
 ## Working on it

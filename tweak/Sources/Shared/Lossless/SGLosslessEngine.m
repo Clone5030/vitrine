@@ -400,7 +400,7 @@ static NSDictionary *check(NSString **error) {
         return result;
     }
     int64_t expected = (int64_t)sg_playAsset + (int64_t)(sg_capStart - sg_playSource);
-    if (expected + sg_capLength > sg_reader.frames) {
+    if (expected + sg_capLength > (int64_t)sg_reader.frames) {
         result[@"note"] = @"past the end of the file";
         return result;
     }

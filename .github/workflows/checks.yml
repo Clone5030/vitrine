@@ -39,7 +39,10 @@ jobs:
     env:
       THEOS: ${{ github.workspace }}/theos
     steps:
+      # With the commit before, which check-nullable.py names the new lines by.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
@@ -76,7 +79,12 @@ jobs:
           EOF
 
       - name: Build
-        run: env -u MAKELEVEL gmake -C tweak clean package
+        shell: bash   # with pipefail, so tee does not hide a build that failed
+        run: env -u MAKELEVEL gmake -C tweak clean package SG_STRICT=1 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      # From the build's own warnings, so nothing compiles twice.
+      - name: No new nil where none may be
+        run: python3 scripts/check-nullable.py "$RUNNER_TEMP/build.log"
 
       # release.yml builds the add-on too, and it reads the tweak's headers.
       - name: Build Vitrine Addon

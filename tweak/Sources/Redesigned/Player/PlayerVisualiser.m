@@ -217,7 +217,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance) {
     UIImage *image = SGRNowPlayingArtwork(NULL, NULL);
     if (!image) return;
     NSUInteger generation = ++_palette;
-    SGRPaletteRequest request = {CGSizeZero, NO, YES, YES, NO};
+    SGRPaletteRequest request = {.amoled = YES, .flow = YES};
     __weak SGRVisualiserView *weakSelf = self;
     [SGRPalette paletteForImage:image request:request completion:^(SGRPalette *palette) {
         SGRVisualiserView *view = weakSelf;

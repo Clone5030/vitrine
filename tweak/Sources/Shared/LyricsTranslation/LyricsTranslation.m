@@ -282,14 +282,14 @@ static const SGAIProvider kProviders[] = {
      // Default to Gemini Helium (GA 2026-12-18, free tier, succeeds 4 Hydrogen), then 4 Hydrogen, 3.6 Flash (fastest
      // reliable GA Flash) and 3.5 Flash Lite (fastest overall).
      {@"gemini-helium", @"gemini-4-hydrogen", @"gemini-3.6-flash", @"gemini-3.5-flash-lite"}, {@"Helium (Recommended)", @"4 Hydrogen", @"3.6 Flash", @"3.5 Flash Lite"},
-     YES, {@"thinking"}, geminiRequest, geminiAnswer},
+     YES, {@"thinking"}, geminiRequest, .answer = geminiAnswer},
     {@"openai", @"OpenAI-compatible", nil, @"Vitrine.OpenAI",
      @"The server below gets a song's lyrics when you translate it there, and your request when Vitrine DJ asks it. It is "
      @"OpenAI's own unless you name another, such as OpenRouter, or an Ollama on your network (http works for local "
      @"addresses). The key stays on this iPhone; for a server without "
      @"keys, copy any word and paste that.",
      kLinesFormat,
-     {nil}, {nil}, NO, {@"response_format", @"json_schema", @"reasoning"}, openAIRequest, openAIAnswer},
+     {nil}, {nil}, NO, {@"response_format", @"json_schema", @"reasoning"}, openAIRequest, .answer = openAIAnswer},
     {@"anthropic", @"Anthropic", @"Anthropic", @"Vitrine.Anthropic",
      @"Anthropic gets a song's lyrics when you translate it with Claude, and your request when Vitrine DJ asks Claude. Use your own key from the Claude Console. It stays on this iPhone.",
      kLinesFormat,
@@ -297,7 +297,7 @@ static const SGAIProvider kProviders[] = {
      // whose safety classifiers stop at lyrics with a refusal; Other… still names any model. Haiku 4.5 has no
      // effort, so its first request comes back once and is sent plain.
      {@"claude-haiku-4-5", @"claude-sonnet-4-6"}, {@"Haiku 4.5", @"Sonnet 4.6"},
-     NO, {@"output_config", @"effort", @"json_schema"}, anthropicRequest, anthropicAnswer},
+     NO, {@"output_config", @"effort", @"json_schema"}, anthropicRequest, .answer = anthropicAnswer},
     // The machine translators: each line goes on its own, so they are quick and cheap but blind to the song's sense.
     {@"deepl", @"DeepL", @"DeepL", @"Vitrine.DeepL",
      @"Translate with DeepL sends the song's lyrics to DeepL, on your own API key from your DeepL account (Free or Pro). The key stays on this iPhone.",

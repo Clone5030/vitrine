@@ -38,6 +38,17 @@ spotifyglass_CFLAGS := -fobjc-arc -ISources -DSG_VERSION=\"$(SG_VERSION)\"
 # The phone driver (Diagnostics/Driver.m) goes only into builds that carry FLEX: scripts/pipeline.sh sets
 # SG_DRIVER=1 for those, and every other build (make release, the release workflow's .deb) leaves it out.
 SG_DRIVER ?= 0
+# Warnings on top of the -Wall that Theos turns into errors. These stay warnings, as another Xcode may see one where ours sees none, and
+# that is not to stop anybody's build. SG_STRICT=1 makes them errors: the build job of .github/workflows/checks.yml sets it.
+# scripts/check-sdk.sh reads this line and compiles with them as errors too. Vitrine's own code only: vendor/ has its own Makefile.
+SG_WARNINGS := -Wextra -Wno-unused-parameter -Wunreachable-code -Wimplicit-fallthrough -Wunguarded-availability -Wconditional-uninitialized
+SG_STRICT ?= 0
+ifeq ($(SG_STRICT),1)
+# Counted from the build's log by scripts/check-nullable.py, so never an error.
+spotifyglass_CFLAGS += $(SG_WARNINGS) -Wnullable-to-nonnull-conversion -Wno-error=nullable-to-nonnull-conversion
+else
+spotifyglass_CFLAGS += $(SG_WARNINGS) $(patsubst -W%,-Wno-error=%,$(filter-out -Wno-%,$(SG_WARNINGS)))
+endif
 spotifyglass_CFLAGS += -DSG_DRIVER=$(SG_DRIVER)
 spotifyglass_FRAMEWORKS := UIKit QuartzCore UniformTypeIdentifiers MediaPlayer CoreImage AudioToolbox AVFoundation AVKit CoreMedia CoreVideo CoreHaptics Accelerate CoreMotion CoreML CoreText OSLog PhotosUI ImageIO Vision NaturalLanguage Network Metal
 # zlib unpacks KuGou's KRC lyrics (Shared/LyricsSources/KuGou.m).

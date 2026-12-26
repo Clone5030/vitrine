@@ -1038,7 +1038,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         if (line.backing.words.count) {
             // A row with no times of its own comes and goes with its line.
             BOOL timed = line.backing.end > line.backing.start;
-            _cues[i] = (SGRKaraokeSpan){(timed ? line.backing.start : line.start) - kCueLeadMs, (timed ? line.backing.end : _spans[i].end) + kCueTailMs};
+            _cues[i] = (SGRKaraokeSpan){.start = (timed ? line.backing.start : line.start) - kCueLeadMs, .end = (timed ? line.backing.end : _spans[i].end) + kCueTailMs};
         }
         _hasSpoken = _hasSpoken || line.pronunciation || line.backing.pronunciation;
         _hasTranslation = _hasTranslation || line.translation.length;

@@ -24,7 +24,9 @@ SDK26=${SDK26:-$(find /Library/Developer/CommandLineTools/SDKs -maxdepth 1 -type
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/vitrine-sdk.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
-export SDK26 WORK
+WARNINGS=$(sed -n 's/^SG_WARNINGS := //p' tweak/Makefile)
+[ -n "$WARNINGS" ] || { echo "sdk: no SG_WARNINGS in tweak/Makefile" >&2; exit 1; }
+export SDK26 WORK WARNINGS
 
 # The flags of tweak/Makefile and Theos that decide what compiles. The two __ names keep out headers of the Mac's that
 # take names of ours (keyWindow, shortDate).
@@ -41,7 +43,8 @@ check() {
     esac
     xcrun clang -fsyntax-only -target arm64-apple-ios16.0-macabi -isysroot "$SDK26" \
         -iframework "$SDK26/System/iOSSupport/System/Library/Frameworks" -isystem "$SDK26/System/iOSSupport/usr/include" \
-        -D__AEREGISTRY__ -D__DATETIMEUTILS__ -fobjc-arc -Wall -Werror -ferror-limit=0 -fno-color-diagnostics -fno-caret-diagnostics \
+        -D__AEREGISTRY__ -D__DATETIMEUTILS__ -fobjc-arc -Wall -Werror $WARNINGS \
+        -Wnullable-to-nonnull-conversion -Wno-error=nullable-to-nonnull-conversion -ferror-limit=0 -fno-color-diagnostics -fno-caret-diagnostics \
         -Itweak/Sources -I"$(dirname "$file")" -F"$THEOS/vendor/lib" -I"$THEOS/include" -I"$THEOS/vendor/include" \
         -DSG_VERSION='"0"' -DSG_DRIVER=1 ${extra[@]+"${extra[@]}"} "$source" > "$WORK/$name.log" 2>&1 && return
     grep -q 'error:' "$WORK/$name.log" || { cat "$WORK/$name.log"; return 1; }   # clang itself fell over
@@ -66,6 +69,7 @@ check_swift() {
     ! grep '^/.*error:' "$WORK/swift.log" | grep -v 'unavailable in Mac Catalyst' | sed "s,$WORK/,," | grep .
 }
 
+whole=$((! $#))
 [ $# -gt 0 ] || while IFS= read -r file; do set -- "$@" "$file"; done \
     < <(find tweak/Sources addons/haptics \( -name '*.m' -o -name '*.x' -o -name '*.swift' \) ! -path '*/.theos/*' | sort)
 swifts=() others=() status=0
@@ -80,11 +84,17 @@ done
 [ ${#swifts[@]} -eq 0 ] || check_swift $(find tweak/Sources -name '*.swift' | sort) & swiftly=$!
 [ ${#others[@]} -eq 0 ] || printf '%s\n' "${others[@]}" | xargs -P "${JOBS:-6}" -I{} bash -c 'check "$1"' _ {} || status=1
 wait $swiftly || status=1
+nullable=0
+find "$WORK" -name '*.log' -exec cat {} + > "$WORK/all"
+[ "$whole" = 0 ] || { mkdir -p out && cp "$WORK/all" out/nullable.log; }   # for check-nullable.py --fixed
+python3 scripts/check-nullable.py "$WORK/all" || nullable=1
 if [ $status = 0 ]; then
     echo "sdk: $((${#swifts[@]} + ${#others[@]})) files compile with the headers of $(basename "$SDK26")"
 else
     echo "sdk: these do not compile with the iOS 26 SDK that GitHub builds with. Declare a name it lacks in the file, as" >&2
     echo "sdk: Shared/Navigation/SafariLinks.m and Redesigned/Navbar/TabBarSystem.x do, behind their @available; in Swift," >&2
-    echo "sdk: put it in #if compiler(>=6.4), as Shared/LyricsTranslation/OnDeviceTranslation.swift does" >&2
+    echo "sdk: put it in #if compiler(>=6.4), as Shared/LyricsTranslation/OnDeviceTranslation.swift does." >&2
+    echo "sdk: One that ends in [-Werror,...] is a warning of SG_WARNINGS in tweak/Makefile" >&2
     exit 1
 fi
+exit $nullable

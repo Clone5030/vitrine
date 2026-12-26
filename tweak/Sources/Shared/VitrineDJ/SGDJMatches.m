@@ -10,8 +10,8 @@ static NSString *const kFile = @"songs.vsm";
 static const SGModelFile kSmall[] = {{kFile, 14099707, "960062d8505e99b607d9db8e86d48c80e6c269e1b55457bf1409cbb5b45d4adf"}};
 static const SGModelFile kLarge[] = {{kFile, 30802772, "f6c801b8b2935b226dd1c7f315e3be23bc9a54071a62b6456da64724054089ae"}};
 static const SGModelFiles kFiles[] = {
-    {@"song-match-500k", @"download-500k", @"spotifyglass.vitrineDJ.match.500k.downloadPaused", kSmall, 1},
-    {@"song-match-1m", @"download-1m", @"spotifyglass.vitrineDJ.match.1m.downloadPaused", kLarge, 1},
+    {@"song-match-500k", @"download-500k", @"spotifyglass.vitrineDJ.match.500k.downloadPaused", kSmall, .count = 1},
+    {@"song-match-1m", @"download-1m", @"spotifyglass.vitrineDJ.match.1m.downloadPaused", kLarge, .count = 1},
 };
 
 static SGModelStore *files(void) {

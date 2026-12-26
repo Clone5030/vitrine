@@ -4,7 +4,8 @@
     scripts/check-change.py        with the commit before on GitHub, else with where the branch left origin/main
 
 Fails when scripts/known-mistakes.txt has a case it did not have before: that list only gets shorter. A case may move to
-another file, and a rule that is new may bring the old cases it finds.
+another file, and a rule that is new may bring the old cases it finds. scripts/known-nullable.txt (check-nullable.py) is a
+count for each file, and their sum may not rise.
 
 Warns when a function that two files have a copy of changed in one of them only: a fix to a menu below iOS 26 is wanted
 on iOS 26 as well more often than not, and was left out of the other file again and again. It does not fail, as some
@@ -23,6 +24,7 @@ COPIES = [
     ('tweak/Sources/Native/Album/Album.x', 'tweak/Sources/Native/Artist/Artist.x'),
 ]
 KNOWN = 'scripts/known-mistakes.txt'
+NULLABLE = 'scripts/known-nullable.txt'
 
 
 def git(*arguments):
@@ -91,6 +93,10 @@ def cases(text):
     return of
 
 
+def places(text):
+    return sum(int(line.split()[0]) for line in text.splitlines() if line and not line.startswith('#'))
+
+
 def main():
     os.chdir(pathlib.Path(__file__).resolve().parent.parent)
     github = os.environ.get('GITHUB_ACTIONS') == 'true'
@@ -115,6 +121,9 @@ def main():
     added = [f'{rule}: {case}' for rule in new if f'def {rule}(' in rules for case in (new[rule] - old[rule]).elements()]
     if added:
         sys.exit(f'check-change: {KNOWN} only gets shorter, and has what it had not at {base[:9]}. Correct it in the sources: ' + ', '.join(added))
+    if before(NULLABLE) and places(now(NULLABLE)) > places(before(NULLABLE)):
+        sys.exit(f'check-change: {NULLABLE} only gets shorter, and counts {places(now(NULLABLE))} places after {places(before(NULLABLE))} at {base[:9]}. '
+                 'Correct the new ones in the sources')
     print(f'check-change: compared with {base[:9]}')
 
 
