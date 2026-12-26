@@ -904,6 +904,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"rows"]) [self runRowsChecks];
     else if ([scenario() isEqualToString:@"scroll"]) [self runScrollChecks];
     else if ([scenario() isEqualToString:@"landscape"]) [self runLandscape];
+    else if ([scenario() isEqualToString:@"indicator"]) [self runIndicatorChecks];
     else if ([scenario() isEqualToString:@"turnedtitle"]) [self runTurnedTitleChecks];
     else if ([scenario() isEqualToString:@"motion"]) [self runMotionChecks];
     else if ([scenario() isEqualToString:@"catalog"]) [self runCatalogChecks];
@@ -1097,6 +1098,46 @@ static void logLandscape(NSString *step, BOOL wantAlone) {
 
 // The landscape player's title and artist under a finger: a tap fires the upright one's, a swipe skips, and neither takes a
 // touch meant for something else.
+// iOS shows its volume indicator unless a volume view is in sight, and looks again only as one is hidden, shown or moved to a
+// window: the row's own is shown while the row can be seen, and hidden while it cannot.
+- (void)runIndicatorChecks {
+    __weak typeof(self) weakSelf = self;
+    void (^expect)(NSString *, NSInteger, NSInteger) = ^(NSString *step, NSInteger upright, NSInteger turned) {
+        NSInteger (^views)(UIWindow *) = ^NSInteger(UIWindow *window) {
+            __block NSInteger shown = 0;
+            if (window) SGForEachView(window, ^(UIView *view) {
+                if ([view isKindOfClass:NSClassFromString(@"SGRVolumeView")] && !view.hidden) shown++;
+            });
+            return shown;
+        };
+        NSInteger up = views(weakSelf.window), side = views(landscapeScreen().viewIfLoaded.window);
+        [weakSelf expect:up == upright && side == turned step:step detail:[NSString stringWithFormat:@"upright %ld, landscape %ld (wanted %ld, %ld)", (long)up, (long)side, (long)upright, (long)turned]];
+    };
+    [NSUserDefaults.standardUserDefaults setInteger:SGRLyricsHideAll forKey:SGRKeyLyricsAutoHide];
+    // The mock's volume is Spotify's: the mod's row stands in the same stack, as the footer puts it on the phone.
+    UIView *stack = SGFirstView(_host, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"npv.bottomStackView"]; });
+    UIControl *row = SGRPlayerMakeVolumeRow();
+    row.frame = CGRectMake(24, 100, 340, 32);
+    [stack addSubview:row];
+    after(2, ^{ expect(@"the player", 1, 0); SGRPlayerToggleLyrics(); });
+    after(3.5, ^{ expect(@"the lyrics with the controls", 1, 0); });
+    after(10, ^{ expect(@"the lyrics alone", 0, 0); SGRPlayerToggleLyrics(); });
+    after(12, ^{ expect(@"the lyrics closed", 1, 0); SGRPlayerShowLandscape(YES); });
+    after(14, ^{ expect(@"the landscape player", 0, 1); SGRPlayerToggleLyrics(); });
+    after(16, ^{ expect(@"its lyrics", 0, 0); SGRPlayerToggleLyrics(); });
+    after(18, ^{ expect(@"its lyrics closed", 0, 1); SGRPlayerShowLandscape(NO); });
+    after(20, ^{
+        expect(@"upright again", 1, 0);
+        sgr_harnessStyled = YES;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRCoveringWindowDidChangeNotification object:nil];
+        expect(@"under a style without the row", 0, 0);
+        sgr_harnessStyled = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRCoveringWindowDidChangeNotification object:nil];
+        expect(@"the style gone", 1, 0);
+        NSLog(@"[harness] indicator checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    });
+}
+
 - (void)runTurnedTitleChecks {
     SGRHarnessAsked *asked = [SGRHarnessAsked new];
     sg_harnessPlayer = asked;

@@ -358,6 +358,12 @@ static id<SPTPlayer> player(void) {
     return !spotifyTurns() && self.view.bounds.size.height > self.view.bounds.size.width;
 }
 
+// The volume row after what it stands in: as it comes back it has iOS look for a volume in sight (PlayerVolume.m).
+- (void)fadeControls {
+    _controls.alpha = [self linesOverControls] ? 0 : 1;
+    _volume.alpha = _controls.alpha;
+}
+
 // The lyrics have taken the place of the controls, which they do not beside them.
 - (BOOL)linesOverControls {
     return _lines && !_sides.two;
@@ -372,7 +378,7 @@ static id<SPTPlayer> player(void) {
     _sides = SGRPlayerSidesFor(size.width, size.height, safe.top, safe.left, safe.right, CGRectGetMinX(fold), CGRectGetMaxX(fold));
     if (two == _sides.two) return;
     _cover.framed = _sides.two;
-    _controls.alpha = [self linesOverControls] ? 0 : 1;
+    [self fadeControls];
     if (_alone) [self setAlone:NO];
     [self holdLine];
     [self runProgress];
@@ -822,7 +828,7 @@ static id<SPTPlayer> player(void) {
     [self showModes];
     void (^change)(void) = ^{
         stage.alpha = lines ? 1 : 0;
-        self->_controls.alpha = [self linesOverControls] ? 0 : 1;
+        [self fadeControls];
         [self showButtons:YES];
         [view setNeedsLayout];
         [view layoutIfNeeded];

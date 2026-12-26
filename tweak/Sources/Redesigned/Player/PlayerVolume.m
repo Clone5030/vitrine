@@ -20,6 +20,8 @@
 #import <stdlib.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGROrientation.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Player.h"
 
@@ -531,6 +533,8 @@ static UIImageView *glyph(NSString *symbol) {
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(willResignActive)
                                                name:UIApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(syncIndicator)
+                                               name:SGRCoveringWindowDidChangeNotification object:nil];
 
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = SGL(@"Volume");
@@ -724,8 +728,33 @@ static UIImageView *glyph(NSString *symbol) {
         else [self setHeld:NO];
         return;
     }
+    [self syncIndicator];
     [self systemSlider];
     [self refreshFromSystem];
+}
+
+// iOS shows no volume indicator of its own while a volume view is in sight, and asks again only as one is hidden, shown or
+// moved to a window (MPVolumeHUDController, iOS 27.1). So the hidden one goes with the row: faded with the controls, under the
+// landscape player, or under a player style, which has a row of its own or none.
+- (void)syncIndicator {
+    UIWindow *window = self.window;
+    BOOL landscape = SGRIsLandscapePlayer(window), styled = SGRPlayerSkinShowing() && !landscape;
+    // The landscape player's window comes up clear, and this is asked again once it is not (coverWith).
+    BOOL clear = landscape && (window.alpha < 0.01 || window.rootViewController.viewIfLoaded.alpha < 0.01);
+    BOOL seen = window && !clear && !self.hidden && self.alpha > 0.01 && !SGRCoveredByWindow(self) && styled == (_ink != nil);
+    if (_system.hidden != seen) return;
+    _system.hidden = !seen;
+    if (seen) [self refreshFromSystem];
+}
+
+- (void)setAlpha:(CGFloat)alpha {
+    [super setAlpha:alpha];
+    [self syncIndicator];
+}
+
+- (void)setHidden:(BOOL)hidden {
+    [super setHidden:hidden];
+    [self syncIndicator];
 }
 
 // Prevent the player from stealing volume swipe gesture.
