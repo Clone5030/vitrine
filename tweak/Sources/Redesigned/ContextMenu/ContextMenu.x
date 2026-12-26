@@ -126,9 +126,9 @@ static __weak UIViewController *sg_pageSheet;
 // without case) and that row's item number, the accessibility identifier of its Encore ListRow on 9.1.78. The
 // number is matched first, so a sheet in another language still finds them; the title is the fallback.
 static NSArray<NSArray<NSString *> *> *quickItems(void) {
-    return @[@[@"Share", @"square.and.arrow.up", @"share", @"9"],
-             @[@"Add to Playlist", @"text.badge.plus", @"add to playlist", @"19"],
-             @[@"Add to Queue", @"text.line.last.and.arrowtriangle.forward", @"add to queue", @"11"]];
+    return @[@[SGL(@"Share"), @"square.and.arrow.up", @"share", @"9"],
+             @[SGL(@"Add to Playlist"), @"text.badge.plus", @"add to playlist", @"19"],
+             @[SGL(@"Add to Queue"), @"text.line.last.and.arrowtriangle.forward", @"add to queue", @"11"]];
 }
 
 // Spotify's switch for lyrics in the player, kept with the quick items: its row's name here, and its item numbers, one for
@@ -846,7 +846,7 @@ static void raiseHost(UIWindow *window) {
     }
     if (!rows.count && _failed) rows = [self unavailable];
     if (!rows.count) {
-        UIAction *pending = [UIAction actionWithTitle:@"Loading options…" image:nil identifier:@"Vitrine.Dropdown.DeferredStatus" handler:^(UIAction *action) {}];
+        UIAction *pending = [UIAction actionWithTitle:SGL(@"Loading options…") image:nil identifier:@"Vitrine.Dropdown.DeferredStatus" handler:^(UIAction *action) {}];
         pending.attributes = UIMenuElementAttributesDisabled;
         rows = @[pending];
     }
@@ -882,7 +882,7 @@ static void raiseHost(UIWindow *window) {
     NSArray<UIMenuElement *> *ours = [self ownItems];
     if (ours.count) [children addObject:inlineGroup(ours)];
     if (rows.count) {
-        UIMenu *more = [UIMenu menuWithTitle:@"More" image:[UIImage systemImageNamed:@"ellipsis.circle"]
+        UIMenu *more = [UIMenu menuWithTitle:SGL(@"More") image:[UIImage systemImageNamed:@"ellipsis.circle"]
                               identifier:kMoreMenu options:0 children:rows];
         [children addObject:inlineGroup(@[more])];
     }
@@ -1452,7 +1452,7 @@ static BOOL spotifyTimerRuns(void) {
 - (UIMenu *)livePageMenu {
     __weak SGRMenuSession *weakSelf = self;
     NSString *backID = _djPickerHosted && [self isDJPreviewPage:_pageRow.title] ? SGRDropdownDJBackAction : nil;
-    UIAction *back = [UIAction actionWithTitle:@"Back" image:[UIImage systemImageNamed:@"chevron.backward"] identifier:backID handler:^(UIAction *picked) {
+    UIAction *back = [UIAction actionWithTitle:SGL(@"Back") image:[UIImage systemImageNamed:@"chevron.backward"] identifier:backID handler:^(UIAction *picked) {
         SGRMenuSession *session = weakSelf;
         if (session && session->_djPickerHosted && SGRDropdownReturnHostedRows(session.anchor)) {
             session->_djPickerHosted = NO;
@@ -1663,7 +1663,7 @@ static BOOL spotifyTimerRuns(void) {
 
 // Shown when Spotify's sheet never came, so More is not left loading.
 - (NSArray<UIMenuElement *> *)unavailable {
-    UIAction *none = [UIAction actionWithTitle:@"Spotify's options did not load" image:nil identifier:nil handler:^(UIAction *action) {}];
+    UIAction *none = [UIAction actionWithTitle:SGL(@"Spotify's options did not load") image:nil identifier:nil handler:^(UIAction *action) {}];
     none.attributes = UIMenuElementAttributesDisabled;
     return @[none];
 }
@@ -2041,6 +2041,11 @@ static void rememberPage(NSString *kind) {
                 UITableViewCell *cell = [table cellForRowAtIndexPath:path];
                 row.checked = row.checked || cell.accessoryType == UITableViewCellAccessoryCheckmark ||
                     (cell.accessibilityTraits & UIAccessibilityTraitSelected) != 0;
+                // The picker's view model says which rule is on; its cell only draws it.
+                UIViewController *picker = self.sheet;
+                id model = [picker respondsToSelector:@selector(viewModel)] ? [picker valueForKey:@"viewModel"] : nil;
+                SEL selected = NSSelectorFromString(@"isItemSelectedAtIndexPath:");
+                if ([model respondsToSelector:selected]) row.checked = ((BOOL (*)(id, SEL, id))objc_msgSend)(model, selected, path);
                 row.image = nil;
                 [rows addObject:row];
             }
@@ -2514,7 +2519,7 @@ void SGRSystemMenuWatch(UIView *button, SGRMenuItems items, SGRMenuKind kind) {
     // The words are read on every pass: a row's cell is used again for another song.
     if (button.accessibilityLabel.length) front.accessibilityLabel = button.accessibilityLabel;
     if (button.isAccessibilityElement) button.isAccessibilityElement = NO;
-    if (!front.accessibilityLabel.length) front.accessibilityLabel = @"More";
+    if (!front.accessibilityLabel.length) front.accessibilityLabel = SGL(@"More");
     BOOL placed = front.superview != button;
     if (placed) [button addSubview:front];
     else if (button.subviews.lastObject != front) [button bringSubviewToFront:front];

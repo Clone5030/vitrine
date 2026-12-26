@@ -175,7 +175,7 @@ static UIImage *swatch(NSInteger index, CGSize size) {
 - (void)tellFault {
     NSString *fault = self.fault;
     if (!fault || !_up || !self.closed) return;
-    [self close:NO then:^{ SGShowNotice(nil, SGL(@"Picture not used"), fault); }];
+    [self close:NO then:^{ SGShowNotice(nil, SGL(@"Picture Not Used"), fault); }];
 }
 
 - (void)begin {

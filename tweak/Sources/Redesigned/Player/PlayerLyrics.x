@@ -542,11 +542,11 @@ static void fillStage(SGRPlayerLyricsOverlay *overlay, SGRLyricsLayout l) {
     }
     overlay.lyrics.anchor = l.anchor - CGRectGetMinY(l.stage);
     // Once a drag, as it starts: the lines resize then and not again under the finger. Scrolling on hides,
-    // not under VoiceOver, which keeps the controls up, nor under a sheet; scrolling back brings them back.
+    // not under VoiceOver or Switch Control, which keep the controls up, nor under a sheet; scrolling back brings them back.
     if (overlay.lyrics.browsingBegan) return;
     overlay.lyrics.browsingBegan = ^(BOOL onward) {
         if (!onward) setAlone(NO, YES);
-        else if (!UIAccessibilityIsVoiceOverRunning() && !SGRPlayerCoveredBySheet()) setAlone(YES, YES);
+        else if (!SGKeepsControlsUp() && !SGRPlayerCoveredBySheet()) setAlone(YES, YES);
     };
 }
 
@@ -703,12 +703,13 @@ BOOL SGRPlayerCoveredBySheet(void) {
 }
 
 // Whether the clock runs: the lines up with the controls and not under the landscape player, the song playing with the
-// app in front, no finger on the player and VoiceOver off (which keeps the controls up, and starts the clock again when it goes).
+// app in front, no finger on the player and VoiceOver and Switch Control off (either keeps the controls up, and the clock
+// starts again when it goes).
 static BOOL mayCount(void) {
     SPTPlayerState *state = SGPlayerState();
     UIView *host = sg_host;
     return sg_playerVisible && SGRLyricsHideMode() != SGRLyricsHideOff && SGRPlayerLyricsOpen() && !sg_alone && !sg_touching && host.window && !SGRCoveredByWindow(host) && state && !state.isPaused
-        && !UIAccessibilityIsVoiceOverRunning()
+        && !SGKeepsControlsUp()
         && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
 }
 
@@ -1450,13 +1451,15 @@ static SGRPlayerLyricsWatcher *sg_watcher;
             replace();
         });
     }];
-    // VoiceOver keeps the controls up: turned on, it brings them back.
-    [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        onMain(^{
-            setAlone(NO, YES);
-            restartRest();
-        });
-    }];
+    // VoiceOver and Switch Control keep the controls up: turned on, either brings them back.
+    for (NSNotificationName name in @[UIAccessibilityVoiceOverStatusDidChangeNotification, UIAccessibilitySwitchControlStatusDidChangeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            onMain(^{
+                setAlone(NO, YES);
+                restartRest();
+            });
+        }];
+    }
     [NSNotificationCenter.defaultCenter addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         onMain(^{
             if (!sg_open) return;

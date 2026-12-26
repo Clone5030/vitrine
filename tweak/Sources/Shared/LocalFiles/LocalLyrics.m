@@ -652,12 +652,11 @@ static NSString *freeName(NSString *given) {
 
 NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
     BOOL scoped = [url startAccessingSecurityScopedResource];
-    NSError *readError = nil;
     // Any file can be picked, a film too: its size is asked before it is read.
     NSNumber *size = nil;
     [url getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
     BOOL large = size.unsignedLongLongValue > kMostBytes;
-    NSData *data = large ? nil : [NSData dataWithContentsOfURL:url options:0 error:&readError];
+    NSData *data = large ? nil : [NSData dataWithContentsOfURL:url options:0 error:nil];
     if (scoped) [url stopAccessingSecurityScopedResource];
     static NSRegularExpression *root;
     static dispatch_once_t once;
@@ -668,18 +667,18 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
     BOOL ttml = isTTML(url.lastPathComponent);
     NSString *reason = nil, *text = nil;
     SGLRCSheet *parsed = nil;   // a TTML's, read here once and kept for the index build
-    if (large) reason = @"The file is over 1 MB, too large for lyrics.";
-    else if (!data) reason = readError.localizedDescription ?: @"The file could not be read.";
-    else if (!data.length) reason = @"The file is empty.";
+    if (large) reason = @"The file is over 1 MB, too large for lyrics. Pick a smaller one.";
+    else if (!data) reason = @"The file could not be read. Download it to this iPhone, then pick it again.";
+    else if (!data.length) reason = @"The file is empty. Pick another one.";
     else {
         text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]
             ?: [[NSString alloc] initWithData:data encoding:NSUTF16StringEncoding];
-        if (!text) reason = @"The file is not UTF-8 or UTF-16 text.";
-        else if (ttml && ![root firstMatchInString:text options:0 range:NSMakeRange(0, text.length)]) reason = @"The file has no <tt> element, so it is not TTML.";
+        if (!text) reason = @"The file is not UTF-8 or UTF-16 text. Save it as UTF-8, then pick it again.";
+        else if (ttml && ![root firstMatchInString:text options:0 range:NSMakeRange(0, text.length)]) reason = @"The file has no <tt> element, so it is not TTML. Pick another one.";
         else if (ttml) {
             parsed = sheetFromTTML(text);
-            if (!parsed.lines.count) reason = @"The file has no timed lines.";
-        } else if (![text containsString:@"]"]) reason = @"The file has no LRC tags or timestamps.";
+            if (!parsed.lines.count) reason = @"The file has no timed lines. Pick another one.";
+        } else if (![text containsString:@"]"]) reason = @"The file has no LRC tags or timestamps. Pick another one.";
     }
     if (reason) {
         if (error) *error = refusal(reason);
@@ -692,7 +691,7 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
     [NSFileManager.defaultManager createDirectoryAtPath:directory() withIntermediateDirectories:YES attributes:nil error:&writeError];
     if (![text writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&writeError]) {
         SGLog(@"lrc: an imported file not written: %@ %ld", writeError.domain, (long)writeError.code);
-        if (error) *error = writeError;
+        if (error) *error = refusal(@"The file could not be saved. Free some space on this device and try again.");
         return nil;
     }
     // The file holds the text read, as UTF-8, so its sheet is the one sheetNamed would read back, unless the

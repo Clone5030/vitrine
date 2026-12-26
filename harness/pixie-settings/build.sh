@@ -17,7 +17,7 @@ $CC -I"$SRC" -I"$SRC/Settings" -I"$PIXIE/src/UI" -Wall -Werror -Wno-deprecated-d
     "$HERE/main.m" "$HERE/../app-stubs.m" "$HERE/../scene.m" "$OUT"/o/*.o "$OUT/SGGlassSwitch.m" \
     "$SRC"/Settings/SGPage.m "$SRC"/Settings/SGPageStyle.m "$SRC"/Settings/SGRestartBar.m "$SRC"/Settings/SGModPage.m \
     "$SRC"/Settings/SGPictureCell.m "$SRC"/Settings/SGGlowSwitch.m \
-    "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGLegacyGlass.m \
+    "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGBackdropLuma.m "$SRC"/Core/SGLegacyGlass.m \
     "$SRC"/Core/SGGlassTouch.m "$SRC"/Core/SGGlassThumb.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation -framework Accelerate \
     -o "$APP/PixieSettingsHarness"

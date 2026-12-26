@@ -560,25 +560,65 @@ NSArray<SGLyricsLink *> *SGLyricsCreditLinks(NSString *text) {
     return found.creditLinks;
 }
 
+// The links of a credit as a menu at the credit itself. An edit menu, as a tap elsewhere cannot open a button's menu
+// below iOS 17.4.
+@interface SGLyricsCreditMenu : NSObject <UIEditMenuInteractionDelegate>
+@property (nonatomic, copy) NSArray<SGLyricsLink *> *links;
+@property (nonatomic) CGRect target;
+@property (nonatomic) UIUserInterfaceStyle style;   // the host's own, given back after
+@end
+
+@implementation SGLyricsCreditMenu
+
+- (UIMenu *)editMenuInteraction:(UIEditMenuInteraction *)interaction menuForConfiguration:(UIEditMenuConfiguration *)configuration
+               suggestedActions:(NSArray<UIMenuElement *> *)suggested {
+    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    for (SGLyricsLink *link in self.links) {
+        NSURL *url = link.url;
+        [actions addObject:[UIAction actionWithTitle:link.title image:nil identifier:nil handler:^(UIAction *action) {
+            [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
+        }]];
+    }
+    return [UIMenu menuWithChildren:actions];
+}
+
+- (CGRect)editMenuInteraction:(UIEditMenuInteraction *)interaction targetRectForConfiguration:(UIEditMenuConfiguration *)configuration {
+    return self.target;
+}
+
+- (void)editMenuInteraction:(UIEditMenuInteraction *)interaction willDismissMenuForConfiguration:(UIEditMenuConfiguration *)configuration
+                   animator:(id<UIEditMenuInteractionAnimating>)animator {
+    UIUserInterfaceStyle style = self.style;
+    [animator addCompletion:^{
+        interaction.view.overrideUserInterfaceStyle = style;
+        [interaction.view removeInteraction:interaction];
+    }];
+}
+
+@end
+
 void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
     if (!links.count) return;
     if (links.count == 1) {
         [UIApplication.sharedApplication openURL:links.firstObject.url options:@{} completionHandler:nil];
         return;
     }
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    for (SGLyricsLink *link in links) {
-        NSURL *url = link.url;
-        [sheet addAction:[UIAlertAction actionWithTitle:link.title style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-            [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
-        }]];
-    }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    sheet.popoverPresentationController.sourceView = from;
-    sheet.popoverPresentationController.sourceRect = from.bounds;
-    // Over the player and the lyrics page, which are dark whatever the system's appearance.
-    SGPresentDark(sheet);
-    [SGTopController() presentViewController:sheet animated:YES completion:nil];
+    // A label takes no touches, and its menu neither: the menu hangs from the first view over it that does.
+    UIView *host = from;
+    while (!host.userInteractionEnabled && host.superview) host = host.superview;
+    if (!host.window) return;
+    static char kCreditMenuKey;
+    SGLyricsCreditMenu *menu = [SGLyricsCreditMenu new];
+    menu.links = links;
+    menu.target = [from convertRect:from.bounds toView:host];
+    UIEditMenuInteraction *interaction = [[UIEditMenuInteraction alloc] initWithDelegate:menu];
+    objc_setAssociatedObject(interaction, &kCreditMenuKey, menu, OBJC_ASSOCIATION_RETAIN_NONATOMIC);   // the delegate is weak
+    // The menu takes its host's appearance, which outside Spotify's pages is the system's, over lyrics that are dark.
+    menu.style = host.overrideUserInterfaceStyle;
+    host.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [host addInteraction:interaction];
+    CGPoint source = CGPointMake(CGRectGetMidX(menu.target), CGRectGetMinY(menu.target));
+    [interaction presentEditMenuWithConfiguration:[UIEditMenuConfiguration configurationWithIdentifier:nil sourcePoint:source]];
 }
 
 // One source asked by a walk.

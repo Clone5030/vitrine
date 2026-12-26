@@ -344,7 +344,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
 
     __block __weak UITableViewController *weakPage;
     SGModRow *reset = SGEraseRow(@"Reset background sliders", nil, ^{
-        SGAskToErase(SGL(@"Reset background sliders?"), SGL(@"Speed, warp, blur, saturation and brightness go back to their first values."), SGL(@"Reset"), ^{
+        SGAskToErase(SGL(@"Reset Background Sliders?"), SGL(@"Speed, warp, blur, saturation and brightness go back to their first values."), SGL(@"Reset"), ^{
             SGRResetFluidSettings();
             [weakPage.tableView reloadData];   // the sliders at once, rather than at the page's next tick
         });

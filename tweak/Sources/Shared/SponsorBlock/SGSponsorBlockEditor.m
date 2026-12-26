@@ -8,6 +8,8 @@
 #import "SGSponsorBlockSkipper.h"
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
+#import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/SGRowMenu.h"
 #import "Shared/Player/PlayerState.h"
 
 static const NSTimeInterval kPreviewLead = 3;
@@ -54,9 +56,15 @@ static double playerPosition(void) {
     return isfinite(position) && position > 0 ? position : 0;
 }
 
+// After a menu's pick as well, which may still be closing.
 static void present(UIViewController *controller) {
-    SGPresentDark(controller);
-    [SGTopController() presentViewController:controller animated:YES completion:nil];
+    SGPresentAfterMenu(controller);   // dark, as SGPresentDark does
+}
+
+// What went well, in a notice that goes by itself. By name, as the editor's harness links this file without it.
+static void showDone(NSString *title) {
+    Class notice = NSClassFromString(@"SGAlbumQueueNotice");
+    [notice showIn:nil title:title detail:nil symbol:@"checkmark.circle"];
 }
 
 static void showResult(NSString *title, NSString *message) {
@@ -81,13 +89,13 @@ static void withUserID(NSString *server, void (^proceed)(void)) {
     }
     NSString *message = [NSString stringWithFormat:SGL(@"Your private ID belongs to %@. The server is now %@. The ID controls everything you have submitted, so send it only to a server you trust."),
                          other, SGSponsorBlockServerName(server)];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Another server") message:message preferredStyle:UIAlertControllerStyleAlert];
-    UIAlertAction *fresh = [UIAlertAction actionWithTitle:SGL(@"Make a new ID") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Another Server") message:message preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertAction *fresh = [UIAlertAction actionWithTitle:SGL(@"Make a New ID") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         SGSponsorBlockMakeUserID(server);
         proceed();
     }];
     [alert addAction:fresh];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Use my existing ID") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Use My Existing ID") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         SGSponsorBlockUseOtherUserID(server);
         proceed();
     }]];
@@ -110,17 +118,49 @@ static void sendVote(NSString *server, SGSponsorBlockSegment *segment, SGSponsor
         NSURLRequest *request = SGSponsorBlockVoteRequest(server, segment.uuid, type, category, userAgent());
         SGSponsorBlockSend(request, ^(NSString *problem, BOOL answered) {
             if (problem && answered) {
-                showResult(SGL(@"Vote refused"), problem);
+                showResult(SGL(@"Vote Refused"), problem);
                 return;
             }
             // Counted, or perhaps counted: what the server has now is there to see.
             SGSponsorBlockReload();
             [NSNotificationCenter.defaultCenter postNotificationName:kRequestEnded object:nil];
             // The server also answers this to a vote it does not count, so no more is claimed.
-            if (!problem) showResult(SGL(@"Vote sent"), nil);
-            else showResult(SGL(@"Vote not confirmed"), [NSString stringWithFormat:@"%@\n\n%@", SGL(@"It is not known whether the vote arrived."), problem]);
+            if (!problem) showDone(SGL(@"Vote sent"));
+            else showResult(SGL(@"Vote Not Confirmed"), [NSString stringWithFormat:@"%@\n\n%@", SGL(@"It is not known whether the vote arrived."), problem]);
         });
     });
+}
+
+// The categories a segment can be said to be instead.
+static NSArray<NSString *> *otherCategories(SGSponsorBlockSegment *segment) {
+    NSMutableArray<NSString *> *others = [NSMutableArray array];
+    for (NSString *category in SGSponsorBlockAllCategories()) {
+        if (![category isEqualToString:segment.category] && [SGSponsorBlockActions(category) containsObject:segment.actionType]) [others addObject:category];
+    }
+    return others;
+}
+
+static NSString *voteTitle(NSString *server, SGSponsorBlockSegment *segment) {
+    return [NSString stringWithFormat:@"%@, %@\n%@", categoryName(segment.category), segmentText(segment), voteNote(server)];
+}
+
+static UIAction *menuAction(NSString *title, void (^run)(void)) {
+    return [UIAction actionWithTitle:title image:nil identifier:nil handler:^(UIAction *action) { run(); }];
+}
+
+// The vote on a segment as a pull-down, for its row in the editor.
+static UIMenu *voteMenu(SGSponsorBlockSegment *segment) {
+    NSString *server = SGSponsorBlockServerURL();
+    NSMutableArray<UIMenuElement *> *others = [NSMutableArray array];
+    for (NSString *category in otherCategories(segment)) {
+        [others addObject:menuAction(categoryName(category), ^{ sendVote(server, segment, SGSponsorBlockVoteWrong, category); })];
+    }
+    return [UIMenu menuWithTitle:voteTitle(server, segment) children:@[
+        menuAction(SGL(@"This segment is right"), ^{ sendVote(server, segment, SGSponsorBlockVoteRight, nil); }),
+        menuAction(SGL(@"This segment is wrong"), ^{ sendVote(server, segment, SGSponsorBlockVoteWrong, nil); }),
+        [UIMenu menuWithTitle:SGL(@"Suggest another category") children:others],
+        menuAction(SGL(@"Undo my vote"), ^{ sendVote(server, segment, SGSponsorBlockVoteUndo, nil); }),
+    ]];
 }
 
 static UIAlertController *actionSheet(NSString *title, NSString *message) {
@@ -138,18 +178,17 @@ static void addAction(UIAlertController *sheet, NSString *title, void (^run)(voi
 
 static void showCategoryVote(NSString *server, SGSponsorBlockSegment *segment) {
     UIAlertController *sheet = actionSheet(SGL(@"Suggest another category"), voteNote(server));
-    for (NSString *category in SGSponsorBlockAllCategories()) {
-        if ([category isEqualToString:segment.category] || ![SGSponsorBlockActions(category) containsObject:segment.actionType]) continue;
+    for (NSString *category in otherCategories(segment)) {
         addAction(sheet, categoryName(category), ^{ sendVote(server, segment, SGSponsorBlockVoteWrong, category); });
     }
     [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     present(sheet);
 }
 
+// The vote asked from the player's banner, which is gone by now and leaves nothing to hang a menu from.
 void SGSponsorBlockShowVote(SGSponsorBlockSegment *segment) {
     NSString *server = SGSponsorBlockServerURL();
-    NSString *message = [NSString stringWithFormat:@"%@, %@\n%@", categoryName(segment.category), segmentText(segment), voteNote(server)];
-    UIAlertController *sheet = actionSheet(@"SponsorBlock", message);
+    UIAlertController *sheet = actionSheet(@"SponsorBlock", voteTitle(server, segment));
     addAction(sheet, SGL(@"This segment is right"), ^{ sendVote(server, segment, SGSponsorBlockVoteRight, nil); });
     addAction(sheet, SGL(@"This segment is wrong"), ^{ sendVote(server, segment, SGSponsorBlockVoteWrong, nil); });
     addAction(sheet, SGL(@"Suggest another category"), ^{ showCategoryVote(server, segment); });
@@ -316,9 +355,9 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
         if (!refused) SGSponsorBlockReload();
         [NSNotificationCenter.defaultCenter postNotificationName:kRequestEnded object:nil];
         if (!refused && sheet.topViewController == self) [sheet popViewControllerAnimated:YES];
-        if (!problem) showResult(SGL(@"Segment submitted"), nil);
-        else if (refused) showResult(SGL(@"Submission refused"), problem);
-        else showResult(SGL(@"Submission not confirmed"), [NSString stringWithFormat:@"%@\n\n%@",
+        if (!problem) showDone(SGL(@"Segment submitted"));
+        else if (refused) showResult(SGL(@"Submission Refused"), problem);
+        else showResult(SGL(@"Submission Not Confirmed"), [NSString stringWithFormat:@"%@\n\n%@",
                         SGL(@"It is not known whether the segment arrived. Check the submitted segments before you send it again."), problem]);
     });
 }
@@ -452,7 +491,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
         SGSponsorBlockEditorPage *page = weakSelf;
         if (!page || (error && page->_segments.count)) return;   // what is listed stays when it cannot be read again
         page->_segments = segments;
-        page->_segmentsNote = error ? SGL(@"Segments could not be loaded.") : segments.count ? nil : SGL(@"No segments for this episode yet.");
+        page->_segmentsNote = error ? SGL(@"Segments could not be loaded. Check your connection, then open this page again.") : segments.count ? nil : SGL(@"No segments for this episode yet.");
         page->_timeline.segments = segments;
         [page.tableView reloadData];
         [page->_timeline setNeedsDisplay];
@@ -707,8 +746,10 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     }
     SGSponsorBlockSegment *segment = _segments[path.row];
     UITableViewCell *cell = valueCell(categoryName(segment.category), segmentText(segment));
-    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    UIImageView *arrows = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.up.chevron.down"]];
+    arrows.tintColor = UIColor.tertiaryLabelColor;
+    cell.accessoryView = arrows;
+    SGRowMenu(cell, categoryName(segment.category), segmentText(segment), voteMenu(segment));
     return cell;
 }
 
@@ -721,9 +762,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     } else if (path.section == SGEditorDrafts) {
         _draft = _drafts[path.row];
         [table reloadData];
-    } else if (path.section == SGEditorSegments) {
-        SGSponsorBlockShowVote(_segments[path.row]);
-    } else {
+    } else if (path.section == SGEditorDraft) {
         [self runDraftRow:self.draftRows[path.row].integerValue];
     }
 }
@@ -746,9 +785,9 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
         confirm.server = SGSponsorBlockServerURL();
         [self.navigationController pushViewController:confirm animated:YES];
     } else if (row == SGRowDelete) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete draft?") message:nil preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete Draft?") message:nil preferredStyle:UIAlertControllerStyleAlert];
         __weak SGSponsorBlockEditorPage *weakSelf = self;
-        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Delete draft") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Delete Draft") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             SGSponsorBlockEditorPage *page = weakSelf;
             if (!page) return;
             SGSponsorBlockDeleteDraft(page->_draft, page->_episode);

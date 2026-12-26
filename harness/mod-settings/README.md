@@ -59,8 +59,8 @@ each of its subviews as Spotify can, and lays it out again. It logs how many Mod
 both. With main's ModSettings.x before the fix it read 0 and 0 for the drawer and 1 then 0 for the settings list.
 
 `needs` pushes the Lock screen page's artwork section as iOS 18 to 25 get it (the real
-`AnimatedArtworkSettings.m`'s `SGLockScreenArtworkNeedsRow`), and `tap=<section>.<row>` selects a row and logs the
-alert it brings up: "Full-screen artwork", "Needs iOS 26", and an alert naming the iOS version.
+`AnimatedArtworkSettings.m`'s `SGLockScreenArtworkNeedsRow`), and `tap=<section>.<row>` selects a row and logs an
+alert it brings up. This row's note, "Needs iOS 26" with the iOS version, is a popover: look at it on the screen.
 
 `styles` pushes the same section as iOS 26 gets it, with Full-screen artwork on Lyrics, so the Lyrics style cards show.
 It logs how long the page took to lay out, without the cards, which fill in as they are drawn.

@@ -64,8 +64,8 @@ static BOOL untestedChip(void) {
 
 - (NSString *)downloadTitle {
     BOOL update = self.update;
-    return SGL(self.store.pausedBytes ? (update ? @"Carry on with the update?" : @"Carry on with the download?")
-                                      : (update ? @"Download the update?" : @"Download the voice model?"));
+    return SGL(self.store.pausedBytes ? (update ? @"Carry On with the Update?" : @"Carry On with the Download?")
+                                      : (update ? @"Download the Update?" : @"Download the Voice Model?"));
 }
 
 - (NSString *)downloadMessageAfter:(NSString *)failure {
@@ -80,7 +80,7 @@ static BOOL untestedChip(void) {
 
 - (NSString *)switchMessage { return SGL(@"The voice model coming in stops, and what has come in is kept for when you choose it again."); }
 - (NSString *)removeName { return SGL(@"Remove voice model"); }
-- (NSString *)removeTitle { return SGL(@"Remove the voice model?"); }
+- (NSString *)removeTitle { return SGL(@"Remove the Voice Model?"); }
 - (NSString *)removeMessage {
     if (self.store.chosen == SGSingModelCombined) {
         return [NSString stringWithFormat:SGL(@"It removes both Best quality and Instruments and frees %@. Karaoke needs them again for Combined."), SGSingModelInUseSizeText()];
@@ -88,7 +88,7 @@ static BOOL untestedChip(void) {
     return [NSString stringWithFormat:SGL(@"It frees %@. Karaoke needs it again to turn the vocals down."), SGSingModelInUseSizeText()];
 }
 - (NSString *)othersName { return SGL(@"Remove the other models"); }
-- (NSString *)othersTitle { return SGL(@"Remove the other models?"); }
+- (NSString *)othersTitle { return SGL(@"Remove the Other Models?"); }
 - (NSString *)othersMessage {
     return [NSString stringWithFormat:SGL(@"Karaoke uses only the chosen model. Removing the others frees %@, and choosing one again downloads it again."),
             SGModelBytes(self.store.otherBytes)];

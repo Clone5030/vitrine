@@ -506,7 +506,7 @@ static void askForKey(NSString *problem) {
                     @"No origin header allowed, and paste its publishable key (sl_pk_). The key stays on this iPhone.");
     NSString *refused = SGSpicyLyricsKeySet() ? SGSpicyLyricsStatus() : nil;
     NSString *lead = problem ? SGL(problem) : refused ? [SGL(refused) stringByAppendingString:@"."] : nil;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Spicy Lyrics key")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Spicy Lyrics Key")
         message:lead ? [NSString stringWithFormat:@"%@\n\n%@", lead, how] : how
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {

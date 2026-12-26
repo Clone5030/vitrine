@@ -12,9 +12,9 @@ static char kMeaningGlassKey;
 
 static NSString *authorName(SGLyricsMeaningAuthor author) {
     switch (author) {
-        case SGLyricsMeaningByArtist: return @"From the artist";
-        case SGLyricsMeaningByEditors: return @"Genius editors";
-        case SGLyricsMeaningByCommunity: return @"Genius community";
+        case SGLyricsMeaningByArtist: return SGL(@"From the artist");
+        case SGLyricsMeaningByEditors: return SGL(@"Genius editors");
+        case SGLyricsMeaningByCommunity: return SGL(@"Genius community");
     }
     return nil;
 }
@@ -140,8 +140,8 @@ static NSAttributedString *linkedBody(NSString *body) {
     [_scroll addSubview:_body];
     _count = [self labelWithColor:SGRTertiary()];
     _count.numberOfLines = 1;
-    _next = [self buttonWithTitle:@"Next" action:@selector(showNext)];
-    _open = [self buttonWithTitle:@"View on Genius" action:@selector(openGenius)];
+    _next = [self buttonWithTitle:SGL(@"Next") action:@selector(showNext)];
+    _open = [self buttonWithTitle:SGL(@"View on Genius") action:@selector(openGenius)];
     [self takeFonts];
     [self show];
 }

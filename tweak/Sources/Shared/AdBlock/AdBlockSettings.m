@@ -58,7 +58,7 @@ static UIViewController *blockedPage(void) {
     })];
     __block __weak SGModPage *weakPage;
     [counts addObject:SGEraseRow(@"Reset the counters", nil, ^{
-        SGAskToErase(SGL(@"Reset the counters?"), SGL(@"They start again from 0."), SGL(@"Reset"), ^{
+        SGAskToErase(SGL(@"Reset the Counters?"), SGL(@"They start again from 0."), SGL(@"Reset"), ^{
             SGResetAdBlock();
             [weakPage readValues];
         });

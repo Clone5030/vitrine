@@ -50,7 +50,7 @@ static SGModRow *savedRow(void) {
     return SGStatActionRow(@"Saved Karaoke", @"Songs you sang before start sooner and use less battery",
                            ^NSString *{ return SGSingCacheSummary(); }, ^{
         if ([SGSingCacheSummary() isEqualToString:@"None"]) return;
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete saved Karaoke?")
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete Saved Karaoke?")
             message:SGL(@"The voice model works through each song again the next time you sing it. Your songs in Spotify stay.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             SGSingForgetSongs();

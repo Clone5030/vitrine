@@ -111,7 +111,7 @@ void SGShareDiagnostics(UIViewController *page, void (^changed)(void)) {
             changed();
             if (!weakPage.viewIfLoaded.window) return;   // the listener has gone on to something else
             if (url) SGShareFile(url, nil);
-            else showAlert(SGL(@"Share diagnostics"), SGL(@"The diagnostics file could not be written."), nil);
+            else showAlert(SGL(@"Share Diagnostics"), SGL(@"The diagnostics file could not be written. Free some space on this device and try again."), nil);
         });
     });
 }
@@ -192,12 +192,12 @@ static const unsigned long long kMostSettings = 16 << 20;   // an export holds s
 - (void)offer:(id)file {
     NSDictionary *settings = [file isKindOfClass:NSDictionary.class] ? file[@"settings"] : nil;
     if (![settings isKindOfClass:NSDictionary.class]) {
-        showAlert(SGL(@"Not a settings file"), SGL(@"Pick a file made by Export settings."), nil);
+        showAlert(SGL(@"Not a Settings File"), SGL(@"Pick a file made by Export settings."), nil);
         return;
     }
     NSString *mod = [file[@"mod"] isKindOfClass:NSString.class] ? file[@"mod"] : @"unknown";
     NSString *message = [NSString stringWithFormat:SGL(@"Your settings are replaced by the file's, exported from version %@. Anything it does not have goes back to its default, and Spotify restarts."), mod];
-    showAlert(SGL(@"Import settings?"), message, [UIAlertAction actionWithTitle:SGL(@"Import and restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    showAlert(SGL(@"Import Settings?"), message, [UIAlertAction actionWithTitle:SGL(@"Import and Restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         // Spotify goes back to its own transitions first: with them kept as saved, the next launch would take the file's
         // AutoMix style as applied already.
         dispatch_async(SGSpotifyPreferencesQueue(), ^{

@@ -224,16 +224,10 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
     SGModRow *status = SGStatRow(@"Status", ^NSString *{ return SGMusicHapticsStatus(); });
     status.visible = ^BOOL { return SGMusicHapticsInBackground() && SGSystemMusicHapticsOn(); };
     // Under In the Background while the install lacks the key iOS lists apps for Music Haptics by.
-    SGModRow *unlisted = SGWarningRow(@"Background haptics unavailable", @"Tap for why", ^{
-        NSString *message = SGIsLiveContainer()
+    SGModRow *unlisted = SGExplainRow(SGWarningRow(@"Background haptics unavailable", @"Tap for why", nil), nil, ^NSString *{
+        return SGIsLiveContainer()
             ? SGL(@"Under LiveContainer, iOS checks LiveContainer itself for Music Haptics, not Spotify inside it. Because this LiveContainer lacks that support, vibrations stop when Spotify leaves the screen.\n\nMusic Haptics above still work while Spotify is open. Install a build of LiveContainer with Music Haptics to get both.")
             : SGL(@"iOS plays Music Haptics only for apps that say they support it, which only Vitrine's IPA build adds to Spotify. If Spotify was installed another way—such as injecting the tweak alone—vibrations stop when Spotify leaves the screen.\n\nMusic Haptics above still work while Spotify is open. Build the IPA with Vitrine to get both.");
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Background haptics unavailable")
-            message:message
-            preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-        SGPresentDark(alert);
-        [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
     unlisted.visible = ^BOOL { return backgroundAvailable() && !SGMusicHapticsListedByInstall(); };
     SGModRow *systemOff = SGActionRow(@"Music Haptics is off in iOS", @"Tap to turn it on in Settings", explain);

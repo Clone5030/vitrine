@@ -1,5 +1,5 @@
-// A switch that glows: a capsule whose rim is a rainbow with a soft glow of the same colors, full when on
-// and softer when off, to invite the tap. The rainbow goes round once as its page opens and once as it is switched on. A white knob slides on a spring.
+// A switch that glows when on: a capsule whose rim is then a rainbow with a soft glow of the same colors, and a plain
+// grey line when off, so it reads as off. The rainbow goes round once as its page opens and once as it is switched on. A white knob slides on a spring.
 // For the one switch of a page that changes the whole app (Redesigned UI, the first row of Mod Settings); every other
 // switch stays a UISwitch.
 //

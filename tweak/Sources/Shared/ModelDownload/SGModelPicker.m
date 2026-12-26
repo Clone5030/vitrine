@@ -291,11 +291,11 @@ static UIView *separator(void) {
         }
         case SGModelDownloading: {
             if (store.waiting && !store.overCellular) {
-                SGModelAsk(SGL(@"Download over cellular?"), [NSString stringWithFormat:SGL(@"The download waits for Wi-Fi. Over cellular or a Low Data Mode network it uses up to %@ of your plan."),
+                SGModelAsk(SGL(@"Download Over Cellular?"), [NSString stringWithFormat:SGL(@"The download waits for Wi-Fi. Over cellular or a Low Data Mode network it uses up to %@ of your plan."),
                                                         store.downloadText], SGL(@"Use cellular"), NO, ^{ [store downloadOverCellular]; });
                 break;
             }
-            SGModelAsk(SGL(@"Pause the download?"), SGL(@"What has come in is kept, so the next download carries on from it."), SGL(@"Pause"), NO, ^{ [store cancel]; });
+            SGModelAsk(SGL(@"Pause the Download?"), SGL(@"What has come in is kept, so the next download carries on from it."), SGL(@"Pause"), NO, ^{ [store cancel]; });
             break;
         }
         case SGModelReady:
@@ -314,12 +314,12 @@ static UIView *separator(void) {
         self->_changed();
     };
     if (!_store.downloading) choose();
-    else SGModelAsk(SGL(@"Stop the download?"), self.switchMessage, SGL(@"Switch"), NO, choose);
+    else SGModelAsk(SGL(@"Stop the Download?"), self.switchMessage, SGL(@"Switch"), NO, choose);
 }
 
 - (void)removeTapped {
     BOOL partial = _store.state != SGModelReady && !self.update;
-    SGModelAsk(partial ? SGL(@"Remove the paused download?") : self.removeTitle,
+    SGModelAsk(partial ? SGL(@"Remove the Paused Download?") : self.removeTitle,
                partial ? [NSString stringWithFormat:SGL(@"It frees %@. A new download starts from the beginning."), SGModelBytes(_store.pausedBytes)] : self.removeMessage,
                SGL(@"Remove"), YES, ^{
                    [self willRemove];

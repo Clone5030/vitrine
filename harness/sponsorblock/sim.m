@@ -63,6 +63,15 @@ UIViewController *SGTopController(void) {
 void SGPresentDark(UIViewController *controller) {}
 void SGPresentAfterMenu(UIViewController *controller) { [SGTopController() presentViewController:controller animated:YES completion:nil]; }
 
+// The notice the editor finds by name; its last title is kept for the checks.
+static NSString *noticed;
+@interface SGAlbumQueueNotice : NSObject
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol;
+@end
+@implementation SGAlbumQueueNotice
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol { noticed = title; }
+@end
+
 #pragma mark - driving
 
 static int failures;
@@ -215,7 +224,7 @@ static void checkSending(void) {
 }
 
 static void checkOutcomes(void) {
-    for (NSArray *outcome in @[@[@"refuse-409", @"Submission refused"], @[@"drop-ep", @"Submission not confirmed"]]) {
+    for (NSArray *outcome in @[@[@"refuse-409", @"Submission Refused"], @[@"drop-ep", @"Submission Not Confirmed"]]) {
         storeDraft(outcome[0], @"sponsor", 10, 20);
         openEditor(outcome[0]);
         submit();
@@ -280,18 +289,18 @@ static NSArray<NSString *> *listed(void) {
     return rows;
 }
 
-// Taps the submitted segment whose row holds `text` and votes it wrong.
+// The submitted segment's row that holds `text` votes it wrong from its menu.
 static void voteWrong(NSString *text) {
-    for (NSString *row in listed()) {
-        if (![row containsString:text]) continue;
-        tap(editor(), 3, (NSInteger)[listed() indexOfObject:row]);
-        wait_(1);
-        UIAlertController *choices = (id)SGTopController();
-        for (UIAlertAction *action in choices.actions) {
+    UITableViewController *page = editor();
+    for (NSInteger row = 0; row < (NSInteger)listed().count; row++) {
+        if (![listed()[row] containsString:text]) continue;
+        UITableViewCell *cell = [page tableView:page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:3]];
+        UIButton *button = findView(cell, ^BOOL(UIView *view) { return [view isKindOfClass:UIButton.class]; });
+        for (UIAction *action in button.menu.children) {
             if (![action.title isEqualToString:@"This segment is wrong"]) continue;
-            [choices dismissViewControllerAnimated:NO completion:nil];
-            void (^run)(UIAlertAction *) = [action valueForKey:@"handler"];
-            run(action);
+            UIControl *host = [UIControl new];
+            [host addAction:action forControlEvents:UIControlEventPrimaryActionTriggered];
+            [host sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
         }
         wait_(2);
         return;
@@ -303,11 +312,12 @@ static void checkVotes(void) {
     openEditor(@"ep");
     NSUInteger before = listed().count;
     voteWrong(@"Mute · ");
-    check([alertTitle() isEqualToString:@"Vote not confirmed"], [NSString stringWithFormat:@"a vote with no answer says \"Vote not confirmed\" (%@)", alertTitle()]);
+    check([alertTitle() isEqualToString:@"Vote Not Confirmed"], [NSString stringWithFormat:@"a vote with no answer says \"Vote Not Confirmed\" (%@)", alertTitle()]);
     check(listed().count == before, @"and the list is as it was");
     openEditor(@"ep");
+    noticed = nil;
     voteWrong(@"Skip · ");
-    check([alertTitle() isEqualToString:@"Vote sent"], [NSString stringWithFormat:@"a vote says \"Vote sent\" (%@)", alertTitle()]);
+    check([noticed isEqualToString:@"Vote sent"], [NSString stringWithFormat:@"a vote says \"Vote sent\" in a notice (%@)", noticed]);
     check(listed().count == before - 1, @"and the open editor lists what the server has now");
 }
 

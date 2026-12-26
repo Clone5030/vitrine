@@ -33,7 +33,7 @@ static BOOL otherVersion(void) {
 }
 
 static SGProblem eevee(void) {
-    return @[SGL(@"EeveeSpotify is injected too"),
+    return @[SGL(@"EeveeSpotify Is Injected Too"),
              SGL(@"Vitrine already blocks ads and brings lyrics, and EeveeSpotify hooks the same parts of Spotify. With both, Spotify can freeze as it starts or show the wrong lyrics. Sign Spotify again without EeveeSpotify.")];
 }
 
@@ -48,7 +48,7 @@ static SGProblem version(void) {
     NSArray<NSString *> *likely = SGSpotifyLikelyWorksVersions;
     NSString *also = !likely.count ? @""
         : [NSString stringWithFormat:SGL(likely.count == 1 ? @", and %@ likely works too" : @", and %@ likely work too"), joined(likely, SGL(@"and"))];
-    return @[[NSString stringWithFormat:SGL(@"Spotify %@ is not the version Vitrine is made for"), SGSpotifyVersion()],
+    return @[[NSString stringWithFormat:SGL(@"Spotify %@ Is Not the Version Vitrine Is Made For"), SGSpotifyVersion()],
              [NSString stringWithFormat:SGL(@"Vitrine is made for Spotify %@%@. On another version some of its changes find nothing to change, and some screens can look wrong or crash. Inject Vitrine into Spotify %@."),
                  joined(SGSpotifySupportedVersions, SGL(@"and")), also,
                  joined([SGSpotifySupportedVersions arrayByAddingObjectsFromArray:likely], SGL(@"or"))]];
@@ -74,22 +74,22 @@ static BOOL withoutAppChanges(void) {
 }
 
 static SGProblem appChanges(void) {
-    return @[SGL(@"Installed without Vitrine's app changes"),
+    return @[SGL(@"Installed Without Vitrine's App Changes"),
              [NSString stringWithFormat:SGL(@"Some of what Vitrine does needs changes to the app that only its IPA build makes. Without them, %@. Build the IPA with Vitrine instead of injecting its .deb."),
                  joined(missingAppChanges(), SGL(@"and"))]];
 }
 
 static SGProblem fellBack(void) {
-    return @[SGL(@"The redesign did not start"),
+    return @[SGL(@"The Redesign Did Not Start"),
              [NSString stringWithFormat:SGL(@"Spotify did not get going with the redesign on iOS %@, so it is back in Spotify's look and Redesigned UI is off. Vitrine settings can turn it on again."),
                  UIDevice.currentDevice.systemVersion]];
 }
 
 static void tell(NSArray<SGProblem> *list) {
-    NSString *title = list.count == 1 ? list[0][0] : [NSString stringWithFormat:SGL(@"%lu things to know"), (unsigned long)list.count];
+    NSString *title = list.count == 1 ? list[0][0] : [NSString stringWithFormat:SGL(@"%lu Things to Know"), (unsigned long)list.count];
     NSMutableArray<NSString *> *paragraphs = [NSMutableArray array];
     for (SGProblem problem in list) {
-        [paragraphs addObject:list.count == 1 ? problem[1] : [NSString stringWithFormat:@"%@.\n%@", problem[0], problem[1]]];
+        [paragraphs addObject:list.count == 1 ? problem[1] : [NSString stringWithFormat:@"%@\n%@", problem[0], problem[1]]];
     }
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                   message:[paragraphs componentsJoinedByString:@"\n\n"]
@@ -131,7 +131,7 @@ static void offerCleanup(void) {
     NSArray<NSURL *> *leftovers = chromaLeftovers();
     if (!leftovers.count) return;
     NSString *size = sizeOf(leftovers);
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SGL(@"Chroma left %@ on this iPhone"), size]
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SGL(@"Chroma Left %@ on This iPhone"), size]
                                                                   message:SGL(@"Its Karaoke voice model and its saved lock screen videos are still in Spotify's storage, and Vitrine uses neither. Your listening history and audio effects stay.")
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {

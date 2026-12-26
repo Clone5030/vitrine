@@ -1020,7 +1020,7 @@ static void begin(NSArray<NSString *> *songs, void (^done)(BOOL starts)) {
             SGLog(@"vitrine dj: does not start, %s", SGDJAccount() ? "the queue could not be read" : "Spotify has not said which account is signed in");
             if (takes) leaves();
             else {
-                notice(@"Spotify did not answer");
+                notice(@"Spotify did not answer. Try again.");
                 sTitle = sDetail = nil;
             }
             done(NO);
@@ -1477,7 +1477,7 @@ static void addToQueue(NSArray<NSString *> *songs, NSString *name, NSString *acc
     SGDJQueueSongs(songs, ^(NSUInteger added) {
         if (gone(account)) return;
         SGLog(@"vitrine dj: %lu of %lu songs asked for are in the queue", (unsigned long)added, (unsigned long)songs.count);
-        if (!added) { notice(@"Spotify did not answer"); return; }
+        if (!added) { notice(@"Spotify did not answer. Try again."); return; }
         remember([SGDJKept()[@"recent"] ?: @[] arrayByAddingObjectsFromArray:[songs subarrayWithRange:NSMakeRange(0, added)]]);   // the DJ does not play them again soon
         NSString *count = added > 1 ? [NSString stringWithFormat:SGL(@"%lu songs"), (unsigned long)added] : nil;
         tell(SGL(@"Added to the queue"), count && name ? [NSString stringWithFormat:@"%@ · %@", name, count] : name ?: count, @"text.line.last.and.arrowtriangle.forward");
@@ -1743,7 +1743,7 @@ static void savePlaylist(void) {
     NSString *account = SGDJAccount();
     if (!set || !transport) return;
     NSString *day = [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterNoStyle];
-    askText(@"Save this set as a playlist?", [NSString stringWithFormat:SGL(@"It adds a playlist with %lu songs to Your Library."), (unsigned long)set.songs.count], @"Save",
+    askText(@"Save This Set as a Playlist?", [NSString stringWithFormat:SGL(@"It adds a playlist with %lu songs to Your Library."), (unsigned long)set.songs.count], @"Save",
             [NSString stringWithFormat:@"%@, %@", SGDJName, day], @"Name", YES, ^(NSString *name) {
         if (gone(account)) return;
         id call = [transport callSingle:SGDJPlaylistService method:@"Modify" payload:SGDJPlaylistRequest(name, set.songs) onResponse:^(NSData *answer) {
@@ -1752,7 +1752,7 @@ static void savePlaylist(void) {
                 SGLog(@"vitrine dj: a playlist of %lu songs was %s", (unsigned long)set.songs.count, made ? "made" : "refused");
                 if (gone(account)) return;
                 if (made) tell(SGL(@"Saved to Your Library"), name, kPlays);
-                else notice(@"Spotify did not make the playlist");
+                else notice(@"Spotify did not make the playlist. Try again.");
             });
         }];
         // Spotify drops the answer to a call that is let go.
@@ -2400,7 +2400,7 @@ SGModSection *SGVitrineDJSettingsSection(void) {
     SGModRow *name = SGStatActionRow(@"Your name", @"The DJ greets you by it now and then. It stays on this iPhone.", ^{
         return SGDJNameOf([NSUserDefaults.standardUserDefaults objectForKey:SGKeyVitrineDJName]) ?: SGL(@"Off");
     }, ^{
-        askText(@"Your name", SGL(@"Leave it empty and the DJ uses no name."), @"Save", SGDJNameOf([NSUserDefaults.standardUserDefaults objectForKey:SGKeyVitrineDJName]), @"Name", NO, ^(NSString *typed) {
+        askText(@"Your Name", SGL(@"Leave it empty and the DJ uses no name."), @"Save", SGDJNameOf([NSUserDefaults.standardUserDefaults objectForKey:SGKeyVitrineDJName]), @"Name", NO, ^(NSString *typed) {
             NSString *called = SGDJNameOf(typed);
             if (called) [NSUserDefaults.standardUserDefaults setObject:called forKey:SGKeyVitrineDJName];
             else [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyVitrineDJName];

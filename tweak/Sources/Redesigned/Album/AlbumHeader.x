@@ -142,7 +142,7 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
 //
 // Here the hero adds the cover square with Full bleed covers off, its shadow, and Apple Music's animated cover,
 // which goes in the hero's masked content over the picture and so dissolves with it.
-@interface SGRAlbumHero : SGRStretchHero <UIContextMenuInteractionDelegate>
+@interface SGRAlbumHero : SGRStretchHero <UIContextMenuInteractionDelegate, UIEditMenuInteractionDelegate>
 @property (nonatomic, readonly) UIImageView *picture;
 // Where Spotify lays its cover square out, in the hero's coordinates at rest. With Full bleed covers off the
 // picture is drawn there instead, on the field with no scrim and no mask, until an animated cover fills the
@@ -184,6 +184,7 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
     AVPlayerLayer *_motion;
     AVQueuePlayer *_player;
     AVPlayerLooper *_looper;
+    UIEditMenuInteraction *_editionInteraction;   // VoiceOver's way to the editions (sgr_chooseEdition), made on first use
     BOOL _motionOn;   // what the player was last asked, so a scroll's steps ask it nothing again
     BOOL _motionSeen; // whether the hero was on screen when the player was last asked
     SGRDiscView *_disc;   // the CD beside the square, in the content under it; nil unless the option is on
@@ -238,16 +239,16 @@ static void *kReadyContext = &kReadyContext;
     if (!_albumID) return nil;
     __weak SGRAlbumHero *weakSelf = self;
     NSMutableArray<UIAccessibilityCustomAction *> *actions = [NSMutableArray arrayWithObject:
-        [[UIAccessibilityCustomAction alloc] initWithName:@"Choose picture" actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Choose picture") actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
             [weakSelf sgr_choosePicture];
             return YES;
         }]];
-    [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:@"Choose video" actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+    [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Choose video") actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
         [weakSelf sgr_chooseVideo];
         return YES;
     }]];
     if ([self sgr_hasEditions]) {
-        [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:@"Animated cover" actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+        [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Animated cover") actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
             [weakSelf sgr_chooseEdition];
             return YES;
         }]];
@@ -277,40 +278,67 @@ static void *kReadyContext = &kReadyContext;
 }
 
 // Editions of one album (deluxe, anniversary) may each have an animated cover; the catalog's first match shows unless
-// one is chosen here. The search runs when the sheet is asked for, never before.
-- (void)sgr_chooseEdition {
+// one is chosen here. The search runs when the menu is asked for, never before.
+- (UIMenu *)sgr_editionMenu {
+    __weak SGRAlbumHero *weakSelf = self;
+    UIDeferredMenuElement *rows = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
+        [weakSelf sgr_editions:done];
+    }];
+    return [UIMenu menuWithTitle:SGL(@"Animated cover") image:[UIImage systemImageNamed:@"film"] identifier:nil options:0 children:@[rows]];
+}
+
+// The menu's rows: an edition each, the one showing checked, or why there is no choice.
+- (void)sgr_editions:(void (^)(NSArray<UIMenuElement *> *))done {
     NSString *artist = _artist, *album = _album;
     __weak SGRAlbumHero *weakSelf = self;
     SGMotionAlbumEditions(artist, album, ^(NSArray<NSString *> *names) {
-        SGRAlbumHero *hero = weakSelf;
-        if (!hero.window) return;
-        NSString *message = names.count > 1 ? nil : names ? @"No other edition of this album has an animated cover."
-                                                         : @"Apple Music could not be reached.";
-        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Animated cover" message:message preferredStyle:UIAlertControllerStyleActionSheet];
-        if (names.count > 1) {
-            for (NSString *name in names) {
-                [sheet addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-                    SGRAlbumHero *chosen = weakSelf;
-                    // The hero may show another album by now, or a picture picked meanwhile.
-                    if (!chosen || chosen->_own || ![chosen->_album isEqualToString:album]) return;
-                    SGMotionSetAlbumEdition(artist, album, name);
-                    // As a removed picture: the clip goes, and the header's cover is asked for again.
-                    [chosen setOwn:nil clip:nil];
-                    [chosen playMotionForArtist:artist album:album];
-                }]];
-            }
-        }
-        [sheet addAction:[UIAlertAction actionWithTitle:names.count > 1 ? @"Cancel" : @"OK" style:UIAlertActionStyleCancel handler:nil]];
-        sheet.popoverPresentationController.sourceView = hero;
-        sheet.popoverPresentationController.sourceRect = [hero convertRect:hero->_picture.bounds fromView:hero->_picture];
-        SGPresentDark(sheet);
-        [SGTopController() presentViewController:sheet animated:YES completion:nil];
         SGLog(@"redesign album: editions with an animated cover: %lu", (unsigned long)names.count);
+        if (names.count < 2) {
+            NSString *why = SGL(names ? @"No other edition of this album has an animated cover." : @"Apple Music could not be reached. Try again later.");
+            UIAction *none = [UIAction actionWithTitle:why image:nil identifier:nil handler:^(UIAction *action) {}];
+            none.attributes = UIMenuElementAttributesDisabled;
+            done(@[none]);
+            return;
+        }
+        NSString *chosen = SGMotionChosenEdition(artist, album);
+        NSString *showing = [names containsObject:chosen] ? chosen : names.firstObject;
+        NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+        for (NSString *name in names) {
+            UIAction *row = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(UIAction *action) {
+                SGRAlbumHero *hero = weakSelf;
+                // The hero may show another album by now, or a picture picked meanwhile.
+                if (!hero || hero->_own || ![hero->_album isEqualToString:album]) return;
+                SGMotionSetAlbumEdition(artist, album, name);
+                // As a removed picture: the clip goes, and the header's cover is asked for again.
+                [hero setOwn:nil clip:nil];
+                [hero playMotionForArtist:artist album:album];
+            }];
+            row.state = [name isEqualToString:showing] ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [actions addObject:row];
+        }
+        done(actions);
     });
 }
 
+// The same menu for VoiceOver's action on the cover, which opens no menu of the hero's own.
+- (void)sgr_chooseEdition {
+    if (!self.window) return;
+    if (!_editionInteraction) {
+        _editionInteraction = [[UIEditMenuInteraction alloc] initWithDelegate:self];
+        [self addInteraction:_editionInteraction];
+    }
+    CGRect picture = [self convertRect:_picture.bounds fromView:_picture];
+    CGPoint middle = CGPointMake(CGRectGetMidX(picture), CGRectGetMidY(picture));
+    [_editionInteraction presentEditMenuWithConfiguration:[UIEditMenuConfiguration configurationWithIdentifier:nil sourcePoint:middle]];
+}
+
+- (UIMenu *)editMenuInteraction:(UIEditMenuInteraction *)interaction menuForConfiguration:(UIEditMenuConfiguration *)configuration
+               suggestedActions:(NSArray<UIMenuElement *> *)suggested {
+    return [UIMenu menuWithChildren:@[[self sgr_editionMenu]]];
+}
+
 - (NSString *)sgr_removeTitle {
-    return _clip ? @"Remove video" : @"Remove picture";
+    return SGL(_clip ? @"Remove video" : @"Remove picture");
 }
 
 - (void)sgr_removePicture {
@@ -325,7 +353,7 @@ static void *kReadyContext = &kReadyContext;
     // podcast episode, which shares the header, has no album id and no element.
     self.accessibilityElementsHidden = NO;
     self.isAccessibilityElement = YES;
-    self.accessibilityLabel = @"Album cover";
+    self.accessibilityLabel = SGL(@"Album cover");
     self.accessibilityTraits = UIAccessibilityTraitImage;
     // Most albums have no picture of their own: one stat, and nothing is dispatched.
     if (!SGRAlbumHasCover(albumID)) return;
@@ -394,18 +422,14 @@ static void *kReadyContext = &kReadyContext;
     __weak SGRAlbumHero *weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
         NSMutableArray<UIMenuElement *> *actions = [NSMutableArray arrayWithObject:
-            [UIAction actionWithTitle:@"Choose picture" image:[UIImage systemImageNamed:@"photo"] identifier:nil handler:^(UIAction *action) {
+            [UIAction actionWithTitle:SGL(@"Choose picture") image:[UIImage systemImageNamed:@"photo"] identifier:nil handler:^(UIAction *action) {
                 [weakSelf sgr_choosePicture];
             }]];
-        [actions addObject:[UIAction actionWithTitle:@"Choose video" image:[UIImage systemImageNamed:@"video"] identifier:nil handler:^(UIAction *action) {
+        [actions addObject:[UIAction actionWithTitle:SGL(@"Choose video") image:[UIImage systemImageNamed:@"video"] identifier:nil handler:^(UIAction *action) {
             [weakSelf sgr_chooseVideo];
         }]];
         SGRAlbumHero *hero = weakSelf;
-        if ([hero sgr_hasEditions]) {
-            [actions addObject:[UIAction actionWithTitle:@"Animated cover" image:[UIImage systemImageNamed:@"film"] identifier:nil handler:^(UIAction *action) {
-                [weakSelf sgr_chooseEdition];
-            }]];
-        }
+        if ([hero sgr_hasEditions]) [actions addObject:[hero sgr_editionMenu]];
         if (SGRAlbumHasCover(albumID)) {
             UIAction *remove = [UIAction actionWithTitle:[hero sgr_removeTitle] image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
                 [weakSelf sgr_removePicture];

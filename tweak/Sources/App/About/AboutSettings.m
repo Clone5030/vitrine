@@ -41,10 +41,10 @@ static void resetAll(void) {
 }
 
 static void confirmReset(void) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Reset all settings?")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Reset All Settings?")
                                                                   message:SGL(@"Every setting goes back to how Spotify came, flag overrides and the tab bar layout are cleared, and Spotify restarts with the mod doing nothing until asked. Spotify's own settings are untouched.")
                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Reset and restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) { resetAll(); }]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Reset and Restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) { resetAll(); }]];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
@@ -52,7 +52,7 @@ static void confirmReset(void) {
 
 // Reset all leaves the Keychain alone, so a key outlives a reset; this takes every item Vitrine keeps there.
 static void confirmClearKeychain(void) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete saved keys?")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete Saved Keys?")
                                                                   message:SGL(@"Every translator's API key, the OpenAI-compatible server, the Spicy Lyrics key and your SponsorBlock private ID are removed from this iPhone. Settings stay as they are.")
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {

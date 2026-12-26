@@ -146,7 +146,9 @@ Shared:
                   runtime signatures match. Checked by harness/radio-modes/; its README records device evidence.
     SponsorBlock/ skipping sponsored segments and filler in podcasts via the community API (sponsor.ajay.app),
                   observed through PlayerState.x and skipped via SPTPlayer/SGKaraokeSeek, with an undo toast
-                  (SGSponsorBlockToast.m) and category settings. The server is asked once an episode and launch. Its answer is saved
+                  (SGSponsorBlockToast.m) and category settings. The banner is dimmed as the tab bar is over something bright
+                  (SGKeepGlassReadable, Core/SGBackdropLuma.h, as the mod's notes are). While VoiceOver or Switch Control runs it
+                  does not go by itself, and the Undo banner has the Skip prompt's close button then. The server is asked once an episode and launch. Its answer is saved
                   (SGCatalogStore.h, 30 days, per server and categories): the next play skips by it until the server has
                   answered, and when it cannot be reached, so an episode started online skips offline too. Ported from EeveeSpotify Reincarnated (GPL-3.0).
                   Submit and vote (`spotifyglass.sponsorblock.contribute`, off) adds a SponsorBlock sheet to the
@@ -1268,7 +1270,7 @@ Redesigned:
                   rides above it at its width (harness/tabbar/, jam). Another hat on the bar keeps the card above the tab bar.
                   While something bright is behind a pane, its glass is darkened by SGRBarDim, 45%, so that the artists' line
                   reads over a white cover (UIKit's luminance trackers under the pane, for the card a row of them close around its
-                  two lines, so one cover there is enough, Kit/SGRBackdropLuma.m; always darkened where UIKit has none): at 82% white
+                  two lines, so one cover there is enough, Core/SGBackdropLuma.m; always darkened where UIKit has none): at 82% white
                   it has 5:1 there, against 1.8:1 at 65% on the system's own glass (9.2.10, iOS 27); with Clear glass or Increase
                   Contrast it is 90% white. From iOS 26 the dark is the
                   glass's own tint (SGRBarTint, Navbar/TabBarColor.m), the same in the card, the Jam strip, the tab bar, the search
@@ -1302,6 +1304,14 @@ Redesigned:
                   On an iPad and an open iPhone Duo Spotify's sheets are popovers. UIKit presents a popover in the window of its
                   source view, so a sheet that goes up in another window gets the ⋯ as its source there (the hook on
                   NavigationUI_SheetImpl's TransitionController). On iPadOS 18 and older this is not done.
+                  Spotify's sheets that only pick one value are menus too (SGRChoiceMenu.x): the library's sort, a playlist's
+                  and Liked Songs' sort from iOS 26, and a show's sort and filter. The sheet comes up unseen, its rows are
+                  read off it and a pick is made on it; a sheet that does not read, or a menu that does not come up, shows the
+                  sheet (`redesign choice menu:` in the log). From iOS 26 the menu's button sits in a window of the mod's over
+                  the app: UIKit presents a menu from its button's controller, and the sheet's is busy until its slide is over,
+                  which held the menu back by half a second (iOS 27.0). That window also keeps a second quick tap from the page
+                  behind, and a pick counts only 0.5 s after the menu, as under the ⋯. A page sheet also dims
+                  the page under it from inside that page, so that dimming is masked while the menu is up.
     Player/       the redesigned full screen player (Player.h lists its files); its more button opens the system
                   menu (ContextMenu/), Spotify's rows and then Speed, Pitch & Reverb, which opens the sliders and
                   Pitch follows speed in a popover from the ⋯ (SpeedPitchMenu.x; below iOS 26 its background is the ⋯ menu's
@@ -1467,7 +1477,7 @@ Redesigned:
                   only as high as its parts for the cards to follow. In the player, with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --
                   fades a few seconds after the last touch and the lines take the whole safe area until a tap where
-                  the rest was or a scroll back; set
+                  the rest was or a scroll back, and stays while VoiceOver or Switch Control runs; set
                   to Keep the title, only the controls under the title row and the lyrics' own button fade and the
                   lines grow down into their room): lines sung over each other lit together, the stack moving on
                   once the first is sung out (under Reduce Motion the old place fades into the new one, and no word lifts); an
@@ -2662,6 +2672,11 @@ The main page (`modSettingsPage` in App/ModSettings.x) groups its rows under hea
 | Advanced | API keys, Labs, All flags |
 | More | Listening stats, About |
 
+A modal is only for what needs an answer. A pick of one of a few is a menu at the row or control (`SGRowMenu`,
+Shared/SGRowMenu.h, for a whole row). Words that only inform are a popover (`SGShowInfo`; `SGExplainRow` for a row whose tap
+only explains). What a tap came to is a note that goes by itself (`SGShowToast`). The translator's API key is a sheet with a
+page of its own. The launch notices stay alerts.
+
 Above them, with no heading, come warnings when there are any: a signature under which the lock screen cannot open
 Spotify (`SGSigningWarningRow`), another Spotify mod injected too (EeveeSpotify), an unsupported Spotify version, an install without the IPA
 build's app changes, or files left behind by Chroma, another mod (`SGEnvironmentWarningRows`).
@@ -2750,7 +2765,7 @@ long titles, the rainbow and the ring of a waiting download). The redesign has t
 place of 20) and Keep the Friday ring turning on Home (`spotifyglass.redesign.home.fridayRing`). Reduce Motion stops them all, and what lies under the open player stands still whatever they say. A speed change that can be seen gets such a switch.
 
 Redesigned UI, the main page's
-first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
+first row, is the one switch between the two looks (see Layers): it glows while on and is a plain grey rim while off (Settings/SGGlowSwitch), its ⓘ says what
 it changes, and flipping it counts in the restart bar. The pages show only what the stored look has: a page opened
 after flipping the switch already shows what the restart will bring, and the main page swaps one look's
 Home, Library, Albums and Artists, and Playlists or Search, for the other's as it is flipped. Tab bar: the tab editor of the stored look, each with

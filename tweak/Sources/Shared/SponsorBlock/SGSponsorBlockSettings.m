@@ -241,7 +241,7 @@ static UIViewController *sponsorBlockAdvancedPage(void) {
         });
 
     SGModRow *resetAction = SGWithSymbol(SGFormerly(SGEraseRow(@"Reset SponsorBlock settings", @"Server, durations, switches, categories and colors", ^{
-        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:SGL(@"Reset what?")
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:SGL(@"Reset What?")
                                                                         message:nil
                                                                  preferredStyle:UIAlertControllerStyleActionSheet];
         void (^resetSettings)(BOOL) = ^(BOOL includeStats) {
@@ -258,10 +258,10 @@ static UIViewController *sponsorBlockAdvancedPage(void) {
             SGSponsorBlockReload();
             [weakPage.tableView reloadData];
         };
-        [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Settings (toggles + categories + colors)") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Settings (Toggles + Categories + Colors)") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             resetSettings(NO);
         }]];
-        [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Everything (settings + statistics)") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Everything (Settings + Statistics)") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             resetSettings(YES);
         }]];
         [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
@@ -297,7 +297,7 @@ static SGModSection *contributeSection(void (^reload)(void)) {
         NSString *server = SGSponsorBlockServerURL();
         NSString *message = [NSString stringWithFormat:@"%@\n%@: %@", SGL(@"Paste your private SponsorBlock user ID. Keep it secret."),
                              SGL(@"Server"), SGSponsorBlockServerName(server)];
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Use an existing ID")
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Use an Existing ID")
                                                                         message:message
                                                                  preferredStyle:UIAlertControllerStyleAlert];
         __weak UIAlertController *weakAlert = alert;
@@ -363,7 +363,7 @@ UIViewController *SGSponsorBlockSettingsPage(void) {
     }
 
     SGModRow *resetCategoriesRow = SGWithSymbol(SGEraseRow(@"Reset categories and colors", @"Restore default behaviors and segment colors", ^{
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Reset categories and colors?")
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Reset Categories and Colors?")
                                                                         message:SGL(@"This restores all categories to their default behaviors and segment colors.")
                                                                  preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Reset") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
@@ -387,7 +387,7 @@ UIViewController *SGSponsorBlockSettingsPage(void) {
     }), @"clock");
 
     SGModRow *resetStatsRow = SGWithSymbol(SGEraseRow(@"Reset statistics", nil, ^{
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Reset statistics?")
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Reset Statistics?")
                                                                         message:SGL(@"This clears your skipped segment count and time saved.")
                                                                  preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Reset") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {

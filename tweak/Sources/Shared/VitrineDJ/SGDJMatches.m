@@ -49,17 +49,17 @@ void SGDJMatch(NSArray<NSString *> *songs, BOOL waits, void (^done)(NSArray<NSSt
 - (NSString *)summaryOf:(NSInteger)model {
     return SGL(model ? @"Also has less common songs" : @"The songs in the most playlists. Recommended");
 }
-- (NSString *)downloadTitle { return SGL(self.store.pausedBytes ? @"Carry on with the download?" : @"Download the match file?"); }
+- (NSString *)downloadTitle { return SGL(self.store.pausedBytes ? @"Carry On with the Download?" : @"Download the Match File?"); }
 - (NSString *)downloadMessageAfter:(NSString *)failure {
     return [NSString stringWithFormat:SGL(@"%@%@ from Hugging Face. It waits for Wi-Fi unless you let it use cellular. It stays on this iPhone, and nothing about what you play leaves it."),
             failure, self.store.sizeText];
 }
 - (NSString *)switchMessage { return SGL(@"The match file coming in stops, and what has come in is kept for when you choose it again."); }
 - (NSString *)removeName { return SGL(@"Remove match file"); }
-- (NSString *)removeTitle { return SGL(@"Remove the match file?"); }
+- (NSString *)removeTitle { return SGL(@"Remove the Match File?"); }
 - (NSString *)removeMessage { return [NSString stringWithFormat:SGL(@"It frees %@. Until you download it again, the DJ picks songs as before."), self.store.sizeText]; }
 - (NSString *)othersName { return SGL(@"Remove the other match file"); }
-- (NSString *)othersTitle { return SGL(@"Remove the other match file?"); }
+- (NSString *)othersTitle { return SGL(@"Remove the Other Match File?"); }
 - (NSString *)othersMessage {
     return [NSString stringWithFormat:SGL(@"The DJ uses only the chosen match file. Removing the other one frees %@, and choosing it again downloads it again."), SGModelBytes(self.store.otherBytes)];
 }

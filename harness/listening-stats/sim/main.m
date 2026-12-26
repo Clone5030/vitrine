@@ -194,8 +194,9 @@ static NSArray<NSString *> *goesFirst(void) { return @[@"erase", @"seed", @"hist
         NSLog(@"[harness] imported: the row reads \"%@\"", [(UILabel *)after.accessoryView text]);
     }];
     [self after:2 do:^{
-        UIAlertController *alert = (UIAlertController *)self.nav.presentedViewController;
-        NSLog(@"[harness] import says \"%@\": %@", alert.title, alert.message);
+        UIView *toast;
+        for (UIView *view in self.nav.view.window.subviews) if ([view isKindOfClass:NSClassFromString(@"SGToast")]) toast = view;
+        NSLog(@"[harness] import says \"%@\"", toast.accessibilityLabel);
     }];
 }
 

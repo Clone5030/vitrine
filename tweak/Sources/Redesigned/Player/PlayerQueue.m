@@ -943,7 +943,7 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
     for (SGQueueEntry *entry in _editor.entries) if (entry.part == SGQueuePartQueued) [keys addObject:entry.key];
     __weak SGRQueueView *weakSelf = self;
     // Those counted now: a song queued while the question is up stays.
-    SGAskToErase(SGL(@"Clear queue?"), SGL(@"The songs you queued are removed. The album or playlist plays on."), SGL(@"Clear queue"), ^{
+    SGAskToErase(SGL(@"Clear Queue?"), SGL(@"The songs you queued are removed. The album or playlist plays on."), SGL(@"Clear Queue"), ^{
         SGRQueueView *view = weakSelf;
         if (view) [view->_editor remove:keys];
     });

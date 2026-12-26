@@ -16,7 +16,7 @@ NSString *SGCleanLinksInText(NSString *text);
 // Either of the two by the object's class; anything else comes back as it is.
 id SGCleanLinkObject(id object);
 
-// Keep Jam auto-invite off (JamInvites.m, JamInvites.x). Off unless switched on, read on each status Spotify sends.
+// Block Jam auto-invite (JamInvites.m, JamInvites.x). Off unless switched on, read on each status Spotify sends.
 #define SGKeyJamInvitesOff @"spotifyglass.jamInvitesOff"
 // A BroadCastStatusUpdate with every device that invites people nearby set to off, or `update` itself when none does.
 NSData *SGJamInvitesOff(NSData *update);

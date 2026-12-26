@@ -71,7 +71,7 @@ static UIImage *scale(NSURL *picked, NSURL *destination, CGSize fill, CGFloat ca
     if (pixels > kMostPixels) {
         CFRelease(source);
         SGLog(@"redesign: photo of %.0f MP not decoded, more than %.0f MP", pixels / 1e6, kMostPixels / 1e6);
-        *alert = @[@"Photo too large", @"Pick a photo of 100 megapixels or less."];
+        *alert = @[@"Photo Too Large", @"Pick a photo of 100 megapixels or less."];
         return nil;
     }
     NSDictionary *options = @{
@@ -113,7 +113,7 @@ static UIImage *exportClip(NSURL *picked, NSURL *still, CGFloat longSide, NSURL 
     [asset loadValuesAsynchronouslyForKeys:@[@"duration"] completionHandler:^{ dispatch_semaphore_signal(loaded); }];
     dispatch_semaphore_wait(loaded, DISPATCH_TIME_FOREVER);
     if (CMTimeGetSeconds(asset.duration) > kLongestClip) {
-        *alert = @[@"Video too long", @"Pick a video of one minute or less."];
+        *alert = @[@"Video Too Long", @"Pick a video of one minute or less."];
         return nil;
     }
     AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:asset];
@@ -155,7 +155,7 @@ static UIImage *exportClip(NSURL *picked, NSURL *still, CGFloat longSide, NSURL 
     if (session.status != AVAssetExportSessionStatusCompleted) {
         SGLog(@"redesign: video not exported: %@", session ? [NSString stringWithFormat:@"%@ %ld", session.error.domain, (long)session.error.code] : @"no export session for it");
         [files removeItemAtURL:movie error:nil];
-        *alert = @[@"Video not kept", @"This video could not be converted."];
+        *alert = @[@"Video Not Kept", @"This video could not be converted. Pick another one."];
         return nil;
     }
     if (![UIImageJPEGRepresentation(image, 0.85) writeToURL:picture options:0 error:&failure]) {

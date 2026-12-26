@@ -785,7 +785,7 @@ static NSInteger headRows(SGDSPEffect *e) { return e.key ? 1 : 0; }
 }
 
 - (void)confirmReset {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Reset all effects?")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Reset All Effects?")
         message:SGL(@"Every effect goes off, and every value, curve and file choice back to its default. The Effects switch and your imported files stay.")
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Reset") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {

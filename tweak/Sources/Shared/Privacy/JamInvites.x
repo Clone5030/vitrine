@@ -1,4 +1,4 @@
-// Keep Jam auto-invite off (JamInvites.m). Spotify's server decides whether a device invites people nearby to its
+// Block Jam auto-invite (JamInvites.m). Spotify's server decides whether a device invites people nearby to its
 // Jam and pushes that to the app as a BroadCastStatusUpdate. The app's Bluetooth and local network invitations and
 // the switch in the Jam's sheet all follow it, so the update reads "off" here before Spotify parses it. Nothing is
 // sent to the account: with the switch off again, the next update counts as it came.

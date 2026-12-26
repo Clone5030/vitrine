@@ -93,7 +93,7 @@ static void edit(NSString *itemID, SGRHeaderInfo *info, SGRLogoFiles *files, SGR
 }
 
 static UIAlertController *notice(NSString *message) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Picture not used") message:message preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Picture Not Used") message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     SGPresentDark(alert);
     return alert;
@@ -112,7 +112,7 @@ static void take(NSURL *picked, NSString *itemID, SGRHeaderInfo *info, void (^ch
         BOOL kept = keep && [files moveTo:filesOf(itemID)];
         if (kept) setLook(itemID, SGRLogoLookStored(look));
         else [files removeLater];
-        if (keep && !kept) SGPresentAfterMenu(notice(SGL(@"The logo could not be saved.")));
+        if (keep && !kept) SGPresentAfterMenu(notice(SGL(@"The logo could not be saved. Free some space on this device and try again.")));
         changed();
     });
     __weak UIViewController *editor = sg_editor;

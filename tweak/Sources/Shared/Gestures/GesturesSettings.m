@@ -18,20 +18,21 @@ static NSString *cellLabel(SGGestureAction action) {
 #pragma mark - the preview
 
 // The grid the player is read against, drawn at the size of a phone and read the same way, so what
-// the page shows and what the double tap does cannot drift apart.
+// the page shows and what the double tap does cannot drift apart. Each cell is a button whose menu says what it does.
 @interface SGZoneGridView : UIView
-@property (nonatomic, copy) void (^picked)(NSInteger cell);
 - (void)reload;
 @end
 
 @implementation SGZoneGridView {
     NSMutableArray<UILabel *> *_labels;
+    NSMutableArray<UIButton *> *_buttons;   // one over each label
     UIView *_frame;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _labels = [NSMutableArray array];
+    _buttons = [NSMutableArray array];
     _frame = [[UIView alloc] initWithFrame:CGRectZero];
     _frame.layer.cornerRadius = 18;
     _frame.layer.cornerCurve = kCACornerCurveContinuous;
@@ -40,8 +41,6 @@ static NSString *cellLabel(SGGestureAction action) {
     _frame.backgroundColor = [UIColor colorWithWhite:1 alpha:0.05];
     _frame.clipsToBounds = YES;
     [self addSubview:_frame];
-    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped:)];
-    [_frame addGestureRecognizer:tap];
     [self reload];
     return self;
 }
@@ -51,6 +50,8 @@ static NSString *cellLabel(SGGestureAction action) {
     while (_labels.count > zones.count) {
         [_labels.lastObject removeFromSuperview];
         [_labels removeLastObject];
+        [_buttons.lastObject removeFromSuperview];
+        [_buttons removeLastObject];
     }
     while (_labels.count < zones.count) {
         UILabel *label = [UILabel new];
@@ -59,16 +60,42 @@ static NSString *cellLabel(SGGestureAction action) {
         label.numberOfLines = 0;
         label.layer.borderWidth = 0.5;
         label.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+        label.isAccessibilityElement = NO;   // its button says it
         [_frame addSubview:label];
         [_labels addObject:label];
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+        button.showsMenuAsPrimaryAction = YES;
+        [_frame addSubview:button];
+        [_buttons addObject:button];
     }
+    NSInteger columns, rows;
+    SGGestureGrid(&columns, &rows);
     [zones enumerateObjectsUsingBlock:^(NSNumber *action, NSUInteger index, BOOL *stop) {
         UILabel *label = self->_labels[index];
         SGGestureAction value = (SGGestureAction)action.integerValue;
         label.text = cellLabel(value);
         label.textColor = value == SGGestureNothing ? SGGrey() : UIColor.whiteColor;
+        UIButton *button = self->_buttons[index];
+        // The place names the cell, as two cells can do the same.
+        button.accessibilityLabel = [NSString stringWithFormat:SGL(@"Row %ld, column %ld"), (long)(index / columns + 1), (long)(index % columns + 1)];
+        button.accessibilityValue = label.text;
+        button.menu = [self menuFor:(NSInteger)index current:value];
     }];
     [self setNeedsLayout];
+}
+
+- (UIMenu *)menuFor:(NSInteger)cell current:(SGGestureAction)current {
+    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    __weak SGZoneGridView *weakSelf = self;
+    [SGGestureActionNames() enumerateObjectsUsingBlock:^(NSString *name, NSUInteger index, BOOL *stop) {
+        UIAction *action = [UIAction actionWithTitle:SGL(name) image:nil identifier:nil handler:^(UIAction *picked) {
+            SGSetGestureZone(cell, (SGGestureAction)index);
+            [weakSelf reload];
+        }];
+        action.state = (SGGestureAction)index == current ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [actions addObject:action];
+    }];
+    return [UIMenu menuWithTitle:SGL(@"Double tap here") children:actions];
 }
 
 - (void)layoutSubviews {
@@ -95,12 +122,8 @@ static NSString *cellLabel(SGGestureAction action) {
         NSInteger column = (NSInteger)index % columns, row = (NSInteger)index / columns;
         label.font = font;
         label.frame = CGRectMake(column * cellWidth, row * cellHeight, cellWidth, cellHeight);
+        self->_buttons[index].frame = label.frame;
     }];
-}
-
-- (void)tapped:(UITapGestureRecognizer *)tap {
-    NSInteger cell = SGGestureCellAt([tap locationInView:_frame], _frame.bounds.size);
-    if (cell >= 0 && self.picked) self.picked(cell);
 }
 
 @end
@@ -116,8 +139,6 @@ static NSString *cellLabel(SGGestureAction action) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.grid = [[SGZoneGridView alloc] initWithFrame:CGRectZero];
-    __weak typeof(self) weakSelf = self;
-    self.grid.picked = ^(NSInteger cell) { [weakSelf pickActionFor:cell]; };
     [self leadWithPreview:self.grid below:nil];
     [self showOn:SGFlag(SGKeyGestures, NO)];
 }
@@ -134,26 +155,6 @@ static NSString *cellLabel(SGGestureAction action) {
 - (void)showOn:(BOOL)on {
     self.grid.alpha = on ? 1 : SGWaitingAlpha;
     self.grid.userInteractionEnabled = on;
-}
-
-- (void)pickActionFor:(NSInteger)cell {
-    NSArray<NSString *> *names = SGGestureActionNames();
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:SGL(@"Double tap here")
-                                                                  message:nil
-                                                           preferredStyle:UIAlertControllerStyleActionSheet];
-    [names enumerateObjectsUsingBlock:^(NSString *name, NSUInteger index, BOOL *stop) {
-        [sheet addAction:[UIAlertAction actionWithTitle:SGL(name) style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-            SGSetGestureZone(cell, (SGGestureAction)index);
-            [self.grid reload];
-        }]];
-    }];
-    [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    // Over the middle of the page: hung from the grid, the list had room for all but its last rows and did not show it.
-    sheet.popoverPresentationController.sourceView = self.view.window;
-    sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.window.bounds), CGRectGetMidY(self.view.window.bounds), 0, 0);
-    sheet.popoverPresentationController.permittedArrowDirections = 0;
-    SGPresentDark(sheet);
-    [self presentViewController:sheet animated:YES completion:nil];
 }
 
 @end
@@ -174,7 +175,7 @@ UIViewController *SGGesturesSettingsPage(void) {
         [weakPage.grid reload];
     });
     SGModRow *reset = SGEraseRow(@"Reset gestures", nil, ^{
-        SGAskToErase(SGL(@"Reset gestures?"), SGL(@"Every zone goes back to its first gesture."), SGL(@"Reset"), ^{
+        SGAskToErase(SGL(@"Reset Gestures?"), SGL(@"Every zone goes back to its first gesture."), SGL(@"Reset"), ^{
             SGResetGestureZones();
             [weakPage.grid reload];
         });

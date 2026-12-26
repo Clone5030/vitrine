@@ -84,6 +84,8 @@ void SGMotionAlbumEditions(NSString *artist, NSString *album, void (^done)(NSArr
 // Chooses the edition whose animated cover SGMotionAlbumCover gives for the album, and drops the cover kept for the
 // album, so the next SGMotionAlbumCover asks again. Main queue.
 void SGMotionSetAlbumEdition(NSString *artist, NSString *album, NSString *edition);
+// The edition chosen for the album, or nil.
+NSString *SGMotionChosenEdition(NSString *artist, NSString *album);
 
 // The artist's logo from Apple Music, a transparent PNG `pixels` wide, or nil. Kept for 30 days, and that there is none
 // for a week. Main queue.

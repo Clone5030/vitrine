@@ -569,7 +569,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
             [self confirmRemove];
             return;
         }
-        SGAskToErase(SGL(@"Reset this tab?"), SGL(@"Its name and icon go back to Spotify's."), SGL(@"Reset"), ^{ [self remove]; });
+        SGAskToErase(SGL(@"Reset This Tab?"), SGL(@"Its name and icon go back to Spotify's."), SGL(@"Reset"), ^{ [self remove]; });
         return;
     }
     if (path.section != SGAddTabSectionCustomize) {
@@ -597,7 +597,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 // The tab, its link and its icon go with it, so the sheet asks first.
 - (void)confirmRemove {
     NSString *name = _draft.title.length ? _draft.title : SGL(@"this tab");
-    SGAskToErase([NSString stringWithFormat:SGL(@"Remove %@ from the tab bar?"), name], nil, SGL(@"Remove Tab"), ^{ [self remove]; });
+    SGAskToErase([NSString stringWithFormat:SGL(@"Remove %@ from the Tab Bar?"), name], nil, SGL(@"Remove Tab"), ^{ [self remove]; });
 }
 
 @end

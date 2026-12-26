@@ -144,7 +144,7 @@ static void import(NSArray<NSURL *> *picked) {
         return;
     }
     deleteFiles(copied);
-    SGShowNotice(nil, SGL(@"Font not imported"), SGL(!fonts ? @"iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file."
+    SGShowNotice(nil, SGL(@"Font Not Imported"), SGL(!fonts ? @"iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file."
         : !family ? @"These files are more than one family. Pick the files of one family together."
         : @"The font could not be saved. Free some space on this device and add it again."));
 }

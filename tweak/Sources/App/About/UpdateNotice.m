@@ -61,20 +61,20 @@ static void offerWhenClear(NSInteger tries) {
     // away under it, is still a sheet this release has had.
     [NSUserDefaults.standardUserDefaults setObject:version forKey:kTold];
     SGUpdateRelease *release = SGUpdateNewestRelease();
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SGL(@"%@ is out"), version]
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SGL(@"%@ Is Out"), version]
                                                                   message:noticeBody(version, release.prerelease)
                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"What's new") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"What's New") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         // The sheet is still going as this runs, so the page waits for the screen it is pushed onto.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             SGShowPage(SGTopController(), SGUpdatePage());
         });
     }]];
     if (release.url.length)
-        [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Get it") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Get It") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             SGOpenURL(release.url);
         }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Not now") style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Not Now") style:UIAlertActionStyleCancel handler:nil]];
     // Presented at launch from whatever is on top, the alert would take the system's style; the mod's are dark.
     SGPresentDark(sheet);
     [top presentViewController:sheet animated:YES completion:nil];

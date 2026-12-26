@@ -167,7 +167,7 @@ static NSArray<NSString *> *userPresetNames(void) {
 }
 
 - (void)askForName {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Save preset")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Save Preset")
         message:SGL(@"A preset of the same name is replaced.") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = SGL(@"Name");
@@ -501,7 +501,8 @@ static NSString *correctionName(NSString *path) {
     SGAutoEqApply(headphone, ^(NSString *error) {
         self->_applying = nil;
         [self reload:UITableViewRowAnimationNone];
-        if (error) SGShowNotice(self, [NSString stringWithFormat:SGL(@"Could not apply %@"), headphone.name], error);
+        if (error) SGShowNotice(self, [NSString stringWithFormat:SGL(@"Could Not Apply %@"), headphone.name],
+                                 [NSString stringWithFormat:@"%@\n\n%@", error, SGL(@"Try again, or pick other headphones.")]);
     });
 }
 

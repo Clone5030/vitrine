@@ -43,7 +43,7 @@ static NSArray<NSString *> *fieldKeys(void) {
 }
 
 static NSArray<NSString *> *fieldLabels(void) {
-    return @[@"Title", @"Artist", @"Album"];
+    return @[SGL(@"Title"), SGL(@"Artist"), SGL(@"Album")];
 }
 
 static NSString *trimmed(NSString *text) {
@@ -114,7 +114,7 @@ static NSString *trimmed(NSString *text) {
     _stacks = stacks;
     _labelWidths = widths;
 
-    self.title = @"Edit info";
+    self.title = SGL(@"Edit info");
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemSave target:self action:@selector(save)];
     return self;
@@ -125,10 +125,10 @@ static NSString *trimmed(NSString *text) {
     _coverCell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     _coverCell.selectionStyle = UITableViewCellSelectionStyleNone;
     UIButtonConfiguration *change = [UIButtonConfiguration plainButtonConfiguration];
-    change.title = @"Change";
+    change.title = SGL(@"Change");
     _coverButton = [UIButton buttonWithConfiguration:change primaryAction:nil];
     _coverButton.showsMenuAsPrimaryAction = YES;
-    _coverButton.accessibilityLabel = @"Change cover";
+    _coverButton.accessibilityLabel = SGL(@"Change cover");
     _coverCell.accessoryView = _coverButton;
     _restoreCell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     [self fitLabels];
@@ -193,7 +193,7 @@ static NSString *trimmed(NSString *text) {
     self.modalInPresentation = dirty;
     BOOL restorable = self.differsFromFile;
     UIListContentConfiguration *content = [UIListContentConfiguration cellConfiguration];
-    content.text = @"Restore file's info";
+    content.text = SGL(@"Restore file's info");
     content.textProperties.color = restorable ? UIColor.systemRedColor : UIColor.tertiaryLabelColor;
     _restoreCell.contentConfiguration = content;
     _restoreCell.userInteractionEnabled = restorable;
@@ -202,8 +202,8 @@ static NSString *trimmed(NSString *text) {
 
 - (void)showCover {
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
-    content.text = @"Cover";
-    content.secondaryText = !_cover ? @"The file's own" : _coverChange == SGCoverPicked ? @"New picture" : @"Your picture";
+    content.text = SGL(@"Cover");
+    content.secondaryText = SGL(!_cover ? @"The file's own" : _coverChange == SGCoverPicked ? @"New picture" : @"Your picture");
     content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
     content.image = _cover ?: [UIImage systemImageNamed:@"music.note"];
     content.imageProperties.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithTextStyle:UIFontTextStyleTitle2];
@@ -216,15 +216,15 @@ static NSString *trimmed(NSString *text) {
 
     __weak typeof(self) weakSelf = self;
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray arrayWithArray:@[
-        [UIAction actionWithTitle:@"Choose from Photos" image:[UIImage systemImageNamed:@"photo.on.rectangle"] identifier:nil handler:^(UIAction *action) {
+        [UIAction actionWithTitle:SGL(@"Choose from Photos") image:[UIImage systemImageNamed:@"photo.on.rectangle"] identifier:nil handler:^(UIAction *action) {
             [weakSelf pickCoverFromFiles:NO];
         }],
-        [UIAction actionWithTitle:@"Choose from Files" image:[UIImage systemImageNamed:@"folder"] identifier:nil handler:^(UIAction *action) {
+        [UIAction actionWithTitle:SGL(@"Choose from Files") image:[UIImage systemImageNamed:@"folder"] identifier:nil handler:^(UIAction *action) {
             [weakSelf pickCoverFromFiles:YES];
         }],
     ]];
     if (_cover) {
-        UIAction *remove = [UIAction actionWithTitle:@"Remove cover" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
+        UIAction *remove = [UIAction actionWithTitle:SGL(@"Remove cover") image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
             [weakSelf useCover:nil data:nil];
         }];
         remove.attributes = UIMenuElementAttributesDestructive;
@@ -268,7 +268,7 @@ static NSString *trimmed(NSString *text) {
 }
 
 - (void)sayNotAnImage {
-    SGShowNotice(self, @"Not an image", @"Pick a JPEG, PNG or HEIC file.");
+    SGShowNotice(self, SGL(@"Not an Image"), SGL(@"Pick a JPEG, PNG or HEIC file."));
 }
 
 #pragma mark - the actions
@@ -282,7 +282,7 @@ static NSString *trimmed(NSString *text) {
 - (void)save {
     [self.view endEditing:YES];
     if (!SGLocalFileSaveEdit(_uri, self.names, _coverData, _coverChange != SGCoverRemoved)) {
-        SGShowNotice(self, SGL(@"The cover could not be saved"), SGL(@"Free some space on this device and try again."));
+        SGShowNotice(self, SGL(@"The Cover Could Not Be Saved"), SGL(@"Free some space on this device and try again."));
         return;
     }
     [self dismissViewControllerAnimated:YES completion:nil];
@@ -295,10 +295,10 @@ static NSString *trimmed(NSString *text) {
 
 - (void)confirmDiscard {
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Discard changes" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Discard Changes") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         [self dismissViewControllerAnimated:YES completion:nil];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Keep editing" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Keep Editing") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.barButtonItem = self.navigationItem.leftBarButtonItem;
     SGPresentDark(sheet);
     [self presentViewController:sheet animated:YES completion:nil];
@@ -364,7 +364,7 @@ static NSString *trimmed(NSString *text) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return section == 0 ? @"Kept by Vitrine for this file. The file itself is not changed." : nil;
+    return section == 0 ? SGL(@"Kept by Vitrine for this file. The file itself is not changed.") : nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -436,14 +436,14 @@ void SGLocalFilePresentEditor(UIViewController *presenter, NSString *uri) {
     _title = [UILabel new];
     _title.font = rowFont();
     _title.textColor = UIColor.whiteColor;
-    _title.text = @"Edit info";
+    _title.text = SGL(@"Edit info");
     for (UIView *view in @[_icon, _title]) {
         view.userInteractionEnabled = NO;
         [self addSubview:view];
     }
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
-    self.accessibilityLabel = @"Edit info";
+    self.accessibilityLabel = SGL(@"Edit info");
     [self addTarget:self action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
     [self addTarget:self action:@selector(highlight) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
     [self addTarget:self action:@selector(unhighlight) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];

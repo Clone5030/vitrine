@@ -269,7 +269,7 @@ static UIWindow *spotifysWindow(void) {
     SGLog(@"lyrics pip: did not start, possible %d, %@", _pip.pictureInPicturePossible, error);
     BOOL asked = _asked;
     [self end];
-    if (asked) SGShowNotice(nil, SGL(@"Picture in Picture did not start"), SGL(@"Another app may be using it. Close that window and try again."));
+    if (asked) SGShowNotice(nil, SGL(@"Picture in Picture Did Not Start"), SGL(@"Another app may be using it. Close that window and try again."));
 }
 
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {

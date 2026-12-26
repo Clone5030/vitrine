@@ -21,12 +21,7 @@ static SGModRow *legacyGlassRow(void) {
         return SGWithSymbol(SGNeedsRestart(row), @"cube.transparent");
     }
     NSString *reason = [NSString stringWithFormat:SGL(@"This phone (iOS %@) doesn't have the private APIs it leans on, so glass panes stay a plain blur."), UIDevice.currentDevice.systemVersion];
-    SGModRow *row = SGStatActionRow(@"Liquid Glass", nil, ^NSString *{ return @"Unavailable"; }, ^{
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Liquid Glass") message:reason preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-        SGPresentDark(alert);
-        [SGTopController() presentViewController:alert animated:YES completion:nil];
-    });
+    SGModRow *row = SGExplainRow(SGStatActionRow(@"Liquid Glass", nil, ^NSString *{ return @"Unavailable"; }, nil), nil, ^NSString *{ return reason; });
     return SGWithStyle(SGWithSymbol(SGFormerly(row, @"Legacy Liquid Glass"), @"cube.transparent"), SGActionStylePlain);
 }
 

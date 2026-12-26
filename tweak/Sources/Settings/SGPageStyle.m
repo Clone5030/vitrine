@@ -1,5 +1,6 @@
 #import "SGPageStyle.h"
 #import "SGRestartBar.h"
+#import "Core/SGBackdropLuma.h"
 #import "Core/SGCore.h"
 
 // The rows' title font of Spotify's settings list ([0]) and of its side drawer ([1]).
@@ -675,8 +676,7 @@ void SGAskToErase(NSString *title, NSString *message, NSString *button, void (^t
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:button style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) { then(); }]];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    SGPresentDark(alert);
-    [SGTopController() presentViewController:alert animated:YES completion:nil];
+    SGPresentAfterMenu(alert);   // asked from a menu too, which is still going away then
 }
 
 void SGShareFile(NSURL *file, UIActivityViewControllerCompletionWithItemsHandler done) {
@@ -701,22 +701,27 @@ BOOL SGIsAlertController(UIViewController *controller) {
 }
 @end
 
-void SGPresentAfterMenu(UIViewController *controller) {
-    SGPresentDark(controller);
+// Runs `then` with the top controller once no menu or file picker is still going away.
+static void whenSettled(void (^then)(UIViewController *top)) {
     __block int tries = 0;
-    __block void (^present)(void);
-    present = ^{
+    __block void (^again)(void);
+    again = ^{
         UIViewController *top = SGTopController();
         // A file picker calls its delegate before it starts to close, and takes what is presented over it along.
         BOOL picker = [top isKindOfClass:UIDocumentPickerViewController.class];
         if ((picker || top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < (picker ? 100 : 20)) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), present);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), again);
             return;
         }
-        present = nil;
-        [top presentViewController:controller animated:YES completion:nil];
+        again = nil;
+        then(top);
     };
-    dispatch_async(dispatch_get_main_queue(), present);
+    dispatch_async(dispatch_get_main_queue(), again);
+}
+
+void SGPresentAfterMenu(UIViewController *controller) {
+    SGPresentDark(controller);
+    whenSettled(^(UIViewController *top) { [top presentViewController:controller animated:YES completion:nil]; });
 }
 
 void SGPresentPopover(UIViewController *panel, UIView *from) {
@@ -729,10 +734,179 @@ void SGPresentPopover(UIViewController *panel, UIView *from) {
     popover.sourceRect = from.bounds;
     // A phone on its side has room for a panel beside the button, not over or under it.
     BOOL sideways = from.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact;
+    // Nothing fits beside a whole row.
+    sideways = sideways && from.bounds.size.width < from.window.bounds.size.width / 2;
     popover.permittedArrowDirections = sideways ? UIPopoverArrowDirectionLeft | UIPopoverArrowDirectionRight
                                                 : UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown;
     popover.delegate = style;
     SGPresentAfterMenu(panel);
+}
+
+#pragma mark - notes that only inform
+
+@interface SGInfoPanel : UIViewController
+- (instancetype)initWithTitle:(NSString *)title message:(NSString *)message width:(CGFloat)width;
+@end
+
+@implementation SGInfoPanel {
+    UILabel *_heading;
+    UIScrollView *_scroll;
+}
+
+static const CGFloat kInfoPad = 16, kInfoGap = 8;
+
+- (instancetype)initWithTitle:(NSString *)title message:(NSString *)message width:(CGFloat)width {
+    if (!(self = [super initWithNibName:nil bundle:nil])) return nil;
+    _heading = [UILabel new];
+    _heading.font = SGBoldTitleFont();
+    _heading.textColor = UIColor.whiteColor;
+    _heading.numberOfLines = 0;
+    _heading.text = title;
+    _heading.accessibilityTraits = UIAccessibilityTraitHeader;
+    UILabel *body = [UILabel new];
+    body.font = SGTitleFont();
+    body.textColor = [UIColor colorWithWhite:1 alpha:0.85];
+    body.numberOfLines = 0;
+    body.text = message;
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[_heading, body]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = kInfoGap;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    _scroll = [UIScrollView new];
+    _scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    [_scroll addSubview:stack];
+    [self.view addSubview:_scroll];
+    UILayoutGuide *room = self.view.safeAreaLayoutGuide;   // leaves out the arrow
+    UILayoutGuide *content = _scroll.contentLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [_scroll.topAnchor constraintEqualToAnchor:room.topAnchor], [_scroll.bottomAnchor constraintEqualToAnchor:room.bottomAnchor],
+        [_scroll.leadingAnchor constraintEqualToAnchor:room.leadingAnchor], [_scroll.trailingAnchor constraintEqualToAnchor:room.trailingAnchor],
+        [stack.topAnchor constraintEqualToAnchor:content.topAnchor constant:kInfoPad],
+        [stack.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-kInfoPad],
+        [stack.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:kInfoPad],
+        [stack.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-kInfoPad],
+        [stack.widthAnchor constraintEqualToAnchor:_scroll.frameLayoutGuide.widthAnchor constant:-2 * kInfoPad],
+    ]];
+    CGFloat text = width - 2 * kInfoPad;
+    self.preferredContentSize = CGSizeMake(width, SGTextHeight(title, _heading.font, text) + kInfoGap
+                                                      + SGTextHeight(message, body.font, text) + 2 * kInfoPad);
+    return self;
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [_scroll flashScrollIndicators];
+    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, _heading);
+}
+
+- (BOOL)accessibilityPerformEscape {
+    [self.presentingViewController dismissViewControllerAnimated:YES completion:nil];
+    return YES;
+}
+
+@end
+
+void SGShowInfo(NSString *title, NSString *message, UIView *from) {
+    if (!from.window) return;
+    CGFloat width = MIN(SGAccessibilityTextSize() ? 420 : 320, from.window.bounds.size.width - 32);
+    SGPresentPopover([[SGInfoPanel alloc] initWithTitle:title message:message width:width], from);
+}
+
+UIView *SGWithInfoText(UIView *end, NSString *title, NSString *message) {
+    __block __weak UIView *weakBox;
+    UIView *box = SGWithInfo(end, ^{ SGShowInfo(title, message, weakBox.subviews.firstObject); });   // the ⓘ
+    weakBox = box;
+    return box;
+}
+
+// A plain view around the glass: UIKit puts a depth of its own on an effect view, and the tracker under the note goes by
+// the note's (SGBrightBehind).
+@interface SGToast : UIView
+@property (nonatomic, strong) UIVisualEffectView *glass;
+@end
+
+@implementation SGToast
+
+- (void)willMoveToSuperview:(UIView *)superview {
+    [super willMoveToSuperview:superview];
+    if (!superview) SGStopBehind(self);
+}
+
+- (void)dismiss {
+    [UIView animateWithDuration:0.25 animations:^{ self.alpha = 0; } completion:^(BOOL finished) { [self removeFromSuperview]; }];
+}
+
+- (BOOL)accessibilityActivate {
+    [self dismiss];
+    return YES;
+}
+
+@end
+
+static __weak SGToast *sg_toast;
+
+void SGShowToast(NSString *title, NSString *message) {
+    whenSettled(^(UIViewController *top) {
+        UIWindow *window = top.view.window;
+        if (!window) return;
+        [sg_toast removeFromSuperview];
+        SGToast *toast = [SGToast new];
+        sg_toast = toast;
+        toast.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
+        glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        SGShapeGlass(glass, 22, NO);
+        toast.glass = glass;
+        [toast addSubview:glass];
+        NSMutableArray<UILabel *> *lines = [NSMutableArray array];
+        for (NSString *text in message.length ? @[title, message] : @[title]) {
+            UILabel *label = [UILabel new];
+            BOOL first = !lines.count;
+            label.font = SGCappedFont(first ? SGBoldTitleFont() : SGSubtitleFont(), first ? 28 : 24);
+            label.textColor = first ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.85];
+            label.textAlignment = NSTextAlignmentCenter;
+            label.numberOfLines = 0;
+            label.text = text;
+            [lines addObject:label];
+        }
+        UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:lines];
+        stack.axis = UILayoutConstraintAxisVertical;
+        stack.spacing = 4;
+        stack.translatesAutoresizingMaskIntoConstraints = NO;
+        [glass.contentView addSubview:stack];
+        NSString *spoken = message.length ? [NSString stringWithFormat:@"%@. %@", title, message] : title;
+        toast.isAccessibilityElement = YES;
+        toast.accessibilityLabel = spoken;
+        [toast addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:toast action:@selector(dismiss)]];
+        toast.translatesAutoresizingMaskIntoConstraints = NO;
+        // Over its siblings by depth too, so the tracker under it measures what they draw.
+        toast.layer.zPosition = 1;
+        [window addSubview:toast];
+        UILayoutGuide *room = window.safeAreaLayoutGuide;
+        NSLayoutConstraint *fill = [toast.widthAnchor constraintEqualToAnchor:room.widthAnchor constant:-32];
+        fill.priority = UILayoutPriorityDefaultHigh;
+        [NSLayoutConstraint activateConstraints:@[
+            fill, [toast.widthAnchor constraintLessThanOrEqualToConstant:420],
+            [toast.centerXAnchor constraintEqualToAnchor:room.centerXAnchor],
+            [toast.topAnchor constraintEqualToAnchor:room.topAnchor constant:8],
+            [stack.topAnchor constraintEqualToAnchor:toast.topAnchor constant:12],
+            [stack.bottomAnchor constraintEqualToAnchor:toast.bottomAnchor constant:-12],
+            [stack.leadingAnchor constraintEqualToAnchor:toast.leadingAnchor constant:18],
+            [stack.trailingAnchor constraintEqualToAnchor:toast.trailingAnchor constant:-18],
+        ]];
+        // Dimmed as the tab bar is, when what is behind is bright.
+        [window layoutIfNeeded];
+        SGKeepGlassReadable(toast, glass);
+        SGMeasureBehind(toast, toast.bounds);
+        toast.alpha = 0;
+        [UIView animateWithDuration:0.25 animations:^{ toast.alpha = 1; }];
+        // Queued, so that what VoiceOver says of the screen coming back does not cut it off.
+        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
+            [[NSAttributedString alloc] initWithString:spoken attributes:@{UIAccessibilitySpeechAttributeQueueAnnouncement: @YES}]);
+        NSTimeInterval shown = MIN(10, MAX(3, spoken.length * 0.065));
+        __weak SGToast *weakToast = toast;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(shown * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [weakToast dismiss]; });
+    });
 }
 
 // The fork's repo. Its links stay hidden while this is nil.
@@ -749,7 +923,7 @@ void SGOpenURL(NSString *url) {
 void SGOfferRestart(NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Restart Spotify") message:SGL(message) preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Later") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Restart now") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { SGRestartSpotify(); }]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Restart Now") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { SGRestartSpotify(); }]];
     SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }

@@ -22,7 +22,7 @@
 // In the minimized tab bar's row the card docks as it does outside a Jam, and the strip rides above it at
 // its width, on its own pane.
 #import "Core/SGCore.h"
-#import "Redesigned/Kit/SGRBackdropLuma.h"
+#import "Core/SGBackdropLuma.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRRepaint.h"
@@ -681,7 +681,7 @@ static void placeStripGlass(UIView *host, UIView *strip, CGRect card, BOOL above
     UIView *oldFilm = objc_getAssociatedObject(host, &kStripFilmKey);
     if (!strip) {
         if (pane && paneShown(pane)) {
-            SGRStopBehind(pane);
+            SGStopBehind(pane);
             SGRAnimate(SGRMotionExit, ^{ SGRShowGlass(pane, NO); oldFilm.alpha = 0; }, nil);
         }
         return;
@@ -1484,7 +1484,7 @@ static void measureText(void) {
         part = CGRectUnion(part, CGRectMake(window.origin.x, lines.origin.y, window.size.width, lines.size.height));
     }
     part = CGRectIntersection(part, glass.bounds);
-    if (!CGRectIsEmpty(part)) SGRMeasureBehind(glass, part);
+    if (!CGRectIsEmpty(part)) SGMeasureBehind(glass, part);
 }
 
 static void placeText(UIView *page) {
@@ -1878,7 +1878,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (!container || sg_stylingBar) return;
     if (inPresented(container) || (container.isViewLoaded && inSheet(container.view))) {
         UIVisualEffectView *pane = objc_getAssociatedObject(container.view, &kGlassKey);
-        if (pane) SGRStopBehind(pane);
+        if (pane) SGStopBehind(pane);
         [pane removeFromSuperview];
         return;
     }

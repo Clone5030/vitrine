@@ -49,7 +49,7 @@
 9 tweak/Sources/Redesigned/Kit/SGRPhotoPick.m
 2 tweak/Sources/Redesigned/Kit/SGRRestyle.m
 1 tweak/Sources/Redesigned/Lyrics/MeaningSheet.m
-3 tweak/Sources/Redesigned/Lyrics/SGRKaraokeView.m
+2 tweak/Sources/Redesigned/Lyrics/SGRKaraokeView.m
 5 tweak/Sources/Redesigned/Navbar/Navbar.x
 1 tweak/Sources/Redesigned/Navbar/NavbarLayout.m
 8 tweak/Sources/Redesigned/Navbar/NavbarSettings.m

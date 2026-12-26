@@ -150,6 +150,15 @@ BOOL SGIsAlertController(UIViewController *controller);
 // Presents `controller` from the top controller. Picked from a system menu, which is a presentation still going away,
 // it waits for the menu; asked for as a file or photo picker hands over its pick, for the picker. Dark (SGPresentDark).
 void SGPresentAfterMenu(UIViewController *controller);
-// `panel` as a dark popover from `from` (beside it on a phone on its side), at its preferredContentSize, a popover on iPhone too, after the menu it was
-// picked from.
+// `panel` as a dark popover from `from` (beside it on a phone on its side, where `from` leaves room there), at its
+// preferredContentSize, a popover on iPhone too, after the menu it was picked from.
 void SGPresentPopover(UIViewController *panel, UIView *from);
+// Words that only inform, so no alert (the HIG's rule): `title` over `message` in a popover from `from`, gone at a tap
+// outside it, scrolling where the text is taller than the room. Both strings are shown as given, so localize them first.
+void SGShowInfo(NSString *title, NSString *message, UIView *from);
+// SGWithInfo whose ⓘ opens SGShowInfo.
+UIView *SGWithInfoText(UIView *end, NSString *title, NSString *message);
+// What a tap came to when there is nothing to answer (nothing to do, or done): a note at the top of the screen that
+// blocks nothing, read out by VoiceOver, gone by itself after long enough to read it or at a tap on it. Asked for as a
+// file picker hands over its pick, it waits for the picker. Both strings are shown as given; `message` may be nil.
+void SGShowToast(NSString *title, NSString *message);

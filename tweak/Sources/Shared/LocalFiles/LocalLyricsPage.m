@@ -113,8 +113,7 @@ static NSString *importInfo(void) {
         UITableViewCell *cell = SGDequeueCell(table, @"import");
         if (path.row == SGLRCImportByName) {
             SGFillActionCell(cell, SGL(@"Import lyrics…"), SGL(@"Matched by title and artist"), NO);
-            __weak typeof(self) weakSelf = self;
-            cell.accessoryView = SGWithInfo(nil, ^{ if (weakSelf) SGShowNotice(weakSelf, SGL(@"Imported lyrics"), importInfo()); });
+            cell.accessoryView = SGWithInfoText(nil, SGL(@"Imported lyrics"), importInfo());
         } else {
             NSString *uri = playingTrack();
             NSString *title = titleOf(uri) ?: SGL(@"The song playing");
@@ -159,7 +158,7 @@ static NSString *importInfo(void) {
         handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
             BOOL deleted = SGDeleteImportedLRC(name);
             if (deleted) [self reloadFiles];
-            else SGShowNotice(self, SGL(@"Could not delete the file"), nil);
+            else SGShowNotice(self, SGL(@"Could Not Delete the File"), SGL(@"Try again, or delete it in the Files app, in Spotify's folder."));
             done(deleted);
         }];
     delete.image = [UIImage systemImageNamed:@"trash"];
@@ -175,19 +174,19 @@ static NSString *importInfo(void) {
     NSURL *url = urls.firstObject;
     if (!url) return;
     if (![@[@"lrc", @"ttml"] containsObject:url.pathExtension.lowercaseString]) {
-        SGShowNotice(self, SGL(@"Not a lyrics file"), SGL(@"Pick a file whose name ends in .lrc or .ttml."));
+        SGShowNotice(self, SGL(@"Not a Lyrics File"), SGL(@"Pick a file whose name ends in .lrc or .ttml."));
         return;
     }
     NSError *error = nil;
     NSString *name = SGImportLRC(url, _linkTo, &error);
     if (!name) {
-        SGShowNotice(self, SGL(@"Could not import the file"), SGL(error.localizedDescription));
+        SGShowNotice(self, SGL(@"Could Not Import the File"), SGL(error.localizedDescription));
         return;
     }
     [self reloadFiles];
     if (_linkTo && [SGImportedLyricsLinkFor(_linkTo) isEqualToString:name]) {
-        SGShowNotice(self, SGL(@"Lyrics linked"), _linkTitle ? [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for \"%@\"."), name, _linkTitle]
-                                                             : [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for this song."), name]);
+        SGShowToast(SGL(@"Lyrics linked"), _linkTitle ? [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for \"%@\"."), name, _linkTitle]
+                                                : [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for this song."), name]);
     }
 }
 

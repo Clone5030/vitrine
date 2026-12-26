@@ -119,8 +119,13 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
         findViews(cell, UIButton.class, buttons);
         [buttons.firstObject sendActionsForControlEvents:UIControlEventTouchUpInside];
-        UIAlertController *alert = (UIAlertController *)self.nav.topViewController.presentedViewController;
-        NSLog(@"[harness] the ⓘ shows \"%@\": %@", alert.title, [alert.message substringToIndex:MIN(60, alert.message.length)]);
+        // Its popover comes up a turn later.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSMutableArray<UILabel *> *lines = [NSMutableArray array];
+            findViews(self.nav.topViewController.presentedViewController.view, UILabel.class, lines);
+            NSString *message = lines.lastObject.text;
+            NSLog(@"[harness] the ⓘ shows \"%@\": %@", lines.firstObject.text, [message substringToIndex:MIN(60, message.length)]);
+        });
     } else if ([verb isEqualToString:@"select"]) {
         [table.delegate tableView:table didSelectRowAtIndexPath:[self pathFrom:value]];
     } else if ([verb isEqualToString:@"tap"]) {

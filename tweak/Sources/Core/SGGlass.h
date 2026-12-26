@@ -32,3 +32,8 @@ void SGShapeGlass(UIView *glass, CGFloat radius, BOOL capsule);
 // Dark whatever the system is set to, for a controller the mod presents. A sheet's glass is its presentation's,
 // which the controller's own override does not reach. Call it after modalPresentationStyle is set.
 void SGPresentDark(UIViewController *controller);
+
+// Whether controls stay up, not leaving by themselves: VoiceOver and Switch Control take longer to get to them.
+static inline BOOL SGKeepsControlsUp(void) {
+    return UIAccessibilityIsVoiceOverRunning() || UIAccessibilityIsSwitchControlRunning();
+}

@@ -564,7 +564,7 @@ SGModRow *SGSavedLyricsRow(void) {
     SGModRow *row = SGStatActionRow(@"Delete saved lyrics", @"Songs played before show their lyrics without asking a source",
                            ^NSString *{ return summary(); }, ^{
         if ([summary() isEqualToString:@"None"]) return;
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete saved lyrics?")
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete Saved Lyrics?")
             message:SGL(@"Songs played before ask the sources for their lyrics again, and the sources you picked for songs are forgotten.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             SGLyricsCacheDelete(nil);

@@ -242,11 +242,11 @@ static CAFilter *newBlur(CGFloat radius) {
     if (@available(iOS 17.0, *)) self.accessibilityTraits = UIAccessibilityTraitToggleButton;
 
     _track = [CAShapeLayer layer];
-    _track.lineWidth = 1;
     [self.layer addSublayer:_track];
 
     _ring = [[SGGlowRing alloc] initWithFrame:self.bounds];
     [self addSubview:_ring];
+    _ring.alpha = 0;
 
     _knob = [UIView new];
     _knob.userInteractionEnabled = NO;
@@ -302,13 +302,15 @@ static CAFilter *newBlur(CGFloat radius) {
     }
 }
 
-// Colors for the state. Off is meant to tempt: the rainbow is on the rim already, softer, with a
-// fainter glow. On it comes in full, glow and all.
+// Colors for the state. Off it is a plain grey rim with no color, so it reads as off; on the rainbow comes in full,
+// glow and all.
 - (void)paint {
     BOOL on = self.on;
     _track.fillColor = [UIColor colorWithWhite:on ? 0.08 : 0.12 alpha:1].CGColor;
-    _track.strokeColor = UIColor.clearColor.CGColor;
+    _track.lineWidth = kRimWidth;
+    _track.strokeColor = on ? UIColor.clearColor.CGColor : [UIColor colorWithWhite:0.5 alpha:1].CGColor;
     _ring.bright = on;
+    _ring.still = !on;   // not seen off, so nothing turns
     _knob.alpha = self.enabled ? 1 : 0.5;
     self.alpha = self.enabled ? 1 : 0.4;
     self.accessibilityValue = SGL(on ? @"On" : @"Off");
@@ -325,6 +327,7 @@ static CAFilter *newBlur(CGFloat radius) {
         [CATransaction setDisableActions:!animated];
         [self paint];
         [CATransaction commit];
+        _ring.alpha = on;
         [self placeKnob];
         return;
     }
@@ -332,6 +335,7 @@ static CAFilter *newBlur(CGFloat radius) {
     [CATransaction setAnimationDuration:0.3];
     [self paint];
     [CATransaction commit];
+    [UIView animateWithDuration:0.3 animations:^{ self->_ring.alpha = on; }];
     [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:0.72 initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{
         [self placeKnob];
     } completion:nil];

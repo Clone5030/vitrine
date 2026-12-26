@@ -78,16 +78,16 @@ static BOOL sg_importing;
             if (!files) {
                 sg_importing = NO;
                 [page.tableView reloadData];
-                SGShowNotice(nil, SGL(@"No listening history found"), SGL(@"Pick the StreamingHistory_music or Streaming_History_Audio files of Spotify's data export, or the zip they came in."));
+                SGShowToast(SGL(@"No listening history found"), SGL(@"Pick the StreamingHistory_music or Streaming_History_Audio files of Spotify's data export, or the zip they came in."));
                 return;
             }
             [SGListeningLog() merge:read then:^(NSUInteger added) {
                 sg_importing = NO;
                 SGLog(@"stats: %lu plays in %lu files, %lu new", (unsigned long)plays, (unsigned long)files, (unsigned long)added);
                 [page.tableView reloadData];
-                SGShowNotice(nil, SGL(@"Imported"), files == 1
-                               ? [NSString stringWithFormat:SGL(@"%@ added from 1 file, %lu skipped as already here."), SGStatsPlays(added), (unsigned long)(plays - added)]
-                               : [NSString stringWithFormat:SGL(@"%@ added from %lu files, %lu skipped as already here."), SGStatsPlays(added), (unsigned long)files, (unsigned long)(plays - added)]);
+                SGShowToast(SGL(@"Imported"), files == 1
+                              ? [NSString stringWithFormat:SGL(@"%@ added from 1 file, %lu skipped as already here."), SGStatsPlays(added), (unsigned long)(plays - added)]
+                              : [NSString stringWithFormat:SGL(@"%@ added from %lu files, %lu skipped as already here."), SGStatsPlays(added), (unsigned long)files, (unsigned long)(plays - added)]);
             }];
         });
     });
@@ -122,7 +122,7 @@ static void exportHistory(UITableViewController *page) {
         if (!plays.count) {
             sg_exporting = NO;
             [page.tableView reloadData];
-            SGShowNotice(nil, SGL(@"Nothing to export"), SGL(@"No plays are recorded or imported yet."));
+            SGShowToast(SGL(@"Nothing to export"), SGL(@"No plays are recorded or imported yet."));
             return;
         }
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -134,7 +134,7 @@ static void exportHistory(UITableViewController *page) {
                 [page.tableView reloadData];
                 SGLog(@"stats: %lu plays %@", (unsigned long)plays.count, written ? @"exported" : @"not exported, the file was not written");
                 if (!written) {
-                    SGShowNotice(nil, SGL(@"Not exported"), SGL(@"The file could not be written."));
+                    SGShowNotice(nil, SGL(@"Not Exported"), SGL(@"The file could not be written. Free some space on this device and try again."));
                     return;
                 }
                 // The file can run to tens of MB, so it goes once the sheet is done with it: when an activity completed,
@@ -148,7 +148,7 @@ static void exportHistory(UITableViewController *page) {
 }
 
 static void confirmErase(UITableViewController *page) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Erase listening history?")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Erase Listening History?")
                                                                   message:SGL(@"Every play here is deleted, whether recorded on this phone, imported or from other devices. Spotify's own history is untouched.")
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Erase") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
