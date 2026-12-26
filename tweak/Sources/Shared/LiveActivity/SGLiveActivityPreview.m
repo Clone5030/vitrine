@@ -390,8 +390,10 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     _wallpaper.locations = @[@0, @0.45, @1];
     [_slice.layer addSublayer:_wallpaper];
     _date = label(nil, font(17, UIFontWeightSemibold), dim(0.85), 1, NSTextAlignmentCenter);
-    UIFontDescriptor *rounded = [[UIFont systemFontOfSize:72 weight:UIFontWeightSemibold].fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
-    _clock = label(nil, [UIFont fontWithDescriptor:rounded size:72], dim(0.9), 1, NSTextAlignmentCenter);
+    UIFont *large = font(72, UIFontWeightSemibold);
+    // nil for a font the listener chose (Shared/Fonts/Fonts.x), which has no designs and stays as it is.
+    UIFontDescriptor *rounded = [large.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
+    _clock = label(nil, rounded ? [UIFont fontWithDescriptor:rounded size:72] : large, dim(0.9), 1, NSTextAlignmentCenter);
     [_slice addSubview:_date];
     [_slice addSubview:_clock];
 
