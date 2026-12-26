@@ -20,5 +20,8 @@ the button's action, the recognizer, the menu up before the finger lifts, a pick
 a screenshot, the player's open, ⋯, pick and close, seek/pause/play/next, tabs by title and index, Mod
 Settings and a row below its fold, and the tree served while a wait runs.
 
+The proof also reads the log of the volume (`volume: ...`). iOS does not send that notification in the simulator, so two
+buttons of the mock post it, with a route change: this checks the lines and their limit, not what a phone says.
+
 With `PHONE_SIM=<udid>` the proof also sends the app away and back and reads what the log says of the gesture recognizers:
 one that never ended and one that only waits are named, one at rest is not, and no private text is printed.

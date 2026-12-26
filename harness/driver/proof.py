@@ -53,6 +53,23 @@ start = last()
 phone("tap", "--id", "tapview")
 check("harness: recognizer tap" in lines(start), "tap: a UITapGestureRecognizer recognized the touch")
 
+# The log of the volume. Only an app launched afresh has its 40 lines left. The harness posts what iOS does not in the simulator.
+log = [t for t in lines(0) if t.startswith("volume: ")]
+check(any(t.startswith("volume: observing SystemVolumeDidChange, observer_unavailable") for t in log),
+      "volume: the observer is registered, and the log says that iOS sends nothing here")
+start = last()
+phone("tap", "--id", "volume")
+time.sleep(0.5)
+log = [t for t in lines(start) if t.startswith("volume: ")]
+check(any("route change" in t and "reason 2" in t for t in log) and any(
+    "reason ExplicitVolumeChange, explicit 1, category Audio/Video, volume 0.5" in t and "ms before, reason 2" in t for t in log),
+    "volume: a change is logged with its reason and the route change before it")
+phone("tap", "--id", "volumes")
+time.sleep(0.5)
+log = [t for t in lines(start) if t.startswith("volume: ")]
+check(sum("volume: change " in t for t in log) == 40 and any("reason RouteChange, explicit 0" in t for t in log), "volume: 40 changes are logged and no more")
+check(not any("Private" in t for t in log), "volume: no line has a device's name")
+
 start = last()
 phone("longpress", "--id", "menubutton", "--duration", "1")
 log = lines(start)

@@ -2594,6 +2594,12 @@ whether a system menu is open. For a screen that takes no taps: iOS 27's own rep
 others back names it only as `<private>`. A menu that is open when the phone locks is still open afterwards, in any
 app, and `_UIHomeAffordanceGateGestureRecognizer` at phase 1 on the way back is iOS's and does no harm by itself.
 
+It logs what iOS says of the first 40 changes of the volume in a launch (`volume: change ...`), to learn whether a press of
+a hardware button can be told from a change of the route. Each line has iOS's reason (iOS 27 knows `ExplicitVolumeChange`,
+`RouteChange`, `CategoryChange` and `VolumeLimitChange`), the category, the volume, the type of the port that plays, never a
+device's name, and the reason and age of the last route change. iOS sends this only to an app that asks for it, and never in
+the simulator, where the log says `observer_unavailable`.
+
 `scripts/phone.py` is the client. For the phone it uses the iproxy that is running on 127.0.0.1:8085, or starts one and
 leaves it running. A simulator is driven by its own port, `PHONE_PORT=8086` (`scripts/sim-build.sh`): for any port but 8085
 no tunnel to the phone is opened, and a command stops when no simulator answers there.

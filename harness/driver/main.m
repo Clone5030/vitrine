@@ -7,6 +7,7 @@
 // name that opens a player under NPVScrollViewController's, with the down arrow and the ⋯ by Spotify's
 // identifiers and a menu on the ⋯; a player behind SGDiagnosticsPlayer; and SGOpenModSettings pushing a long
 // list. Everything that reacts says so with an SGLog line, which the driver's log command reads back.
+#import <AVFoundation/AVFoundation.h>
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "Diagnostics/Diagnostics.h"
@@ -228,6 +229,16 @@ static UIButton *menuButton(NSString *title, NSString *identifier, NSArray<NSStr
     menu.frame = CGRectMake(20, 180, 160, 44);
     [self.view addSubview:menu];
 
+    // The volume log's two notifications, which the simulator never posts by itself.
+    [@[@"volume", @"volumes"] enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) {
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+        button.frame = CGRectMake(20, 530 + 50 * i, 160, 44);
+        button.accessibilityIdentifier = name;
+        [button setTitle:name forState:UIControlStateNormal];
+        [button addTarget:self action:@selector(changeVolume:) forControlEvents:UIControlEventTouchUpInside];
+        [self.view addSubview:button];
+    }];
+
     UIScrollView *scroller = [[UIScrollView alloc] initWithFrame:CGRectMake(20, 240, 362, 220)];
     scroller.accessibilityIdentifier = @"scroller";
     scroller.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1];
@@ -257,6 +268,20 @@ static UIButton *menuButton(NSString *title, NSString *identifier, NSArray<NSStr
     self.taps++;
     [button setTitle:[NSString stringWithFormat:@"Tapped %ld", (long)self.taps] forState:UIControlStateNormal];
     SGLog(@"harness: button tapped %ld", (long)self.taps);
+}
+// "volume" posts a route change and a change of the volume, "volumes" 45 changes. Posted off the main thread, as iOS may.
+- (void)changeVolume:(UIButton *)button {
+    BOOL many = [button.accessibilityIdentifier isEqualToString:@"volumes"];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        if (!many) [center postNotificationName:AVAudioSessionRouteChangeNotification object:nil
+                                       userInfo:@{AVAudioSessionRouteChangeReasonKey: @2, @"Device": @"Private headphones"}];
+        for (NSInteger i = 0; i < (many ? 45 : 1); i++) {
+            [center postNotificationName:@"SystemVolumeDidChange" object:nil userInfo:@{
+                @"Reason": many ? @"RouteChange" : @"ExplicitVolumeChange", @"AudioCategory": @"Audio/Video", @"Volume": @0.5,
+                @"SequenceNumber": @(i), @"Device": @"Private headphones"}];
+        }
+    });
 }
 - (void)recognized {
     SGLog(@"harness: recognizer tap");

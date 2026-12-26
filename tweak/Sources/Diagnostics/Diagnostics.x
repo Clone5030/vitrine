@@ -3,6 +3,8 @@
 // the background or the full player appears.
 #import "Core/SGCore.h"
 #import "Diagnostics.h"
+#import <AVFoundation/AVFoundation.h>
+#import <dlfcn.h>
 #import <objc/message.h>
 #import <sys/socket.h>
 #import <ifaddrs.h>
@@ -186,6 +188,56 @@ static void logRecognizers(NSString *when) {
         NSString *number = nodeNumber([gestureNode(recognizer) description]);
         if (number && [related containsObject:number]) SGLog(@"gestures %@: node %@ is %@ on %@, at rest", when, number, recognizer.class, recognizer.view.class);
     }
+}
+
+// What iOS says of each change of the volume, to learn whether a press of a hardware button can be told from a change of the
+// route: the public outputVolume looks the same after both. The notification is MediaExperience's own, and its keys are those
+// of iOS 27. Of the route only the port's type, since its name is what the owner called the device.
+static const NSUInteger kVolumeLines = 40;   // of each kind, for a launch
+
+static void watchVolume(void) {
+    // Both notifications come on threads of iOS's, so everything here is kept on one queue.
+    dispatch_queue_t queue = dispatch_queue_create("spotifyglass.volume-log", dispatch_queue_attr_make_with_qos_class(NULL, QOS_CLASS_UTILITY, 0));
+    __block NSUInteger volumes = 0, routes = 0;
+    __block NSNumber *routeReason = nil;
+    __block CFTimeInterval routeTime = 0;
+    dispatch_async(queue, ^{
+        void *framework = dlopen("/System/Library/PrivateFrameworks/MediaExperience.framework/MediaExperience", RTLD_LAZY);
+        void *name = framework ? dlsym(framework, "AVSystemController_SystemVolumeDidChangeNotification") : NULL;
+        if (!name) {
+            SGLog(@"volume: observer_unavailable, no such notification on this iOS");
+            return;
+        }
+        NSString *changed = *(__unsafe_unretained NSString **)name;
+        [NSNotificationCenter.defaultCenter addObserverForName:AVAudioSessionRouteChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            CFTimeInterval now = CACurrentMediaTime();
+            NSNumber *reason = note.userInfo[AVAudioSessionRouteChangeReasonKey];
+            dispatch_async(queue, ^{
+                routeReason = reason;
+                routeTime = now;
+                if (++routes <= kVolumeLines) SGLog(@"volume: route change %lu, reason %@", (unsigned long)routes, reason);
+            });
+        }];
+        [NSNotificationCenter.defaultCenter addObserverForName:changed object:nil queue:nil usingBlock:^(NSNotification *note) {
+            CFTimeInterval now = CACurrentMediaTime();
+            NSDictionary *info = note.userInfo;
+            dispatch_async(queue, ^{
+                if (++volumes > kVolumeLines) return;
+                NSString *reason = info[@"Reason"];
+                NSArray *ports = [AVAudioSession.sharedInstance.currentRoute.outputs valueForKey:@"portType"];
+                NSString *route = routeReason ? [NSString stringWithFormat:@"last route change %.0f ms before, reason %@", (now - routeTime) * 1000, routeReason] : @"no route change yet";
+                SGLog(@"volume: change %lu, reason %@, explicit %d, category %@, volume %@, sequence %@, to %@; %@", (unsigned long)volumes, reason,
+                      [reason isEqual:@"ExplicitVolumeChange"], info[@"AudioCategory"], info[@"Volume"], info[@"SequenceNumber"], [ports componentsJoinedByString:@"+"], route);
+            });
+        }];
+        // iOS sends it only to an app that asked, one name a call, as MPVolumeView does. The simulator has nothing to ask.
+        id controller = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"AVSystemController"), NSSelectorFromString(@"sharedAVSystemController"));
+        SEL set = NSSelectorFromString(@"setAttribute:forKey:error:");
+        void *key = dlsym(framework, "AVSystemController_SubscribeToNotificationsAttribute");
+        BOOL asked = key && [controller respondsToSelector:set] &&
+            ((BOOL (*)(id, SEL, id, id, NSError **))objc_msgSend)(controller, set, @[changed], *(__unsafe_unretained NSString **)key, NULL);
+        SGLog(@"volume: observing %@, %@", changed, asked ? @"iOS sends it" : @"observer_unavailable, iOS does not send it here");
+    });
 }
 
 BOOL SGRunOnMain(NSTimeInterval timeout, dispatch_block_t block) {
@@ -429,6 +481,7 @@ static void startTreeServer(void) {
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             logRecognizers(@"as the app comes back");
         }];
+        watchVolume();
         startTreeServer();
         SGLog(@"debug build: backgrounding the app dumps the visible screen's view tree");
     }
