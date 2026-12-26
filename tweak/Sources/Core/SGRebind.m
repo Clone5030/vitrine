@@ -161,6 +161,30 @@ BOOL SGRebindImport(const char *symbol, void *replacement, void **original) {
     return rebound;
 }
 
+BOOL SGRebindStrippedImport(const char *symbol, void *replacement, void **original) {
+    void *function = dlsym(RTLD_DEFAULT, symbol);
+    intptr_t slide = 0;
+    const struct mach_header_64 *header = function ? spotifyImage(&slide) : NULL;
+    if (!header) return NO;
+    *original = function;   // first: a call through a slot can arrive as soon as it is written
+    BOOL rebound = NO;
+    const struct load_command *command = (const struct load_command *)(header + 1);
+    for (uint32_t i = 0; i < header->ncmds; i++, command = (const struct load_command *)((const char *)command + command->cmdsize)) {
+        if (command->cmd != LC_SEGMENT_64) continue;
+        const struct segment_command_64 *segment = (const struct segment_command_64 *)command;
+        BOOL readOnly = strcmp(segment->segname, "__DATA_CONST") == 0;
+        const struct section_64 *section = (const struct section_64 *)(segment + 1);
+        for (uint32_t s = 0; s < segment->nsects; s++, section++) {
+            if ((section->flags & SECTION_TYPE) != S_NON_LAZY_SYMBOL_POINTERS) continue;
+            void **slots = (void **)((uintptr_t)slide + section->addr);
+            for (uint64_t k = 0; k < section->size / sizeof(void *); k++) {
+                if (slots[k] == function && writeSlot(&slots[k], replacement, readOnly)) rebound = YES;
+            }
+        }
+    }
+    return rebound;
+}
+
 #pragma mark - the jailbreak's hooker
 
 typedef void (*SGMSHookFunction)(void *symbol, void *replace, void **result);

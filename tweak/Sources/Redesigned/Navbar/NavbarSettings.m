@@ -516,8 +516,8 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     NSMutableArray<NSDictionary *> *main = [NSMutableArray array], *apart = [NSMutableArray array];
     for (NSDictionary *entry in shown) if (![splitStock containsObject:entry[SGRNavbarID]]) [main addObject:entry];
     if (custom) [apart addObjectsFromArray:SGRNavbarSplitShown()];
-    // The system's bar sets Create apart itself while no other tab is.
-    if (SGRSystemTabBarOn() && !apart.count) for (NSDictionary *entry in shown) {
+    // The Duo's bar sets Create apart itself while no other tab is.
+    if (SGRSystemTabBarOn() && !SGRUIKitTabBarOn() && !apart.count) for (NSDictionary *entry in shown) {
         if (![entry[SGRNavbarID] isEqual:@"tab:create"]) continue;
         [apart addObject:entry];
         [main removeObject:entry];
@@ -853,7 +853,7 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
     if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table numberOfRowsInSection:section];
-    // The system's bar on an iPhone Duo never minimizes and has no fade of the mod's.
+    // The system's bar has UIKit's own minimized size, on an iPhone Duo none at all, and no fade of the mod's.
     if (section == SGRNavbarSectionCompact) return SGRSystemTabBarOn() ? 0 : 2;
     if (section == SGRNavbarSectionTabs) return (NSInteger)_entries.count;
     // Under the switch: the fade under the glass bar on iOS 26, tabs in the accent on the capsule bar below (the iOS 26 bar is the system's).
@@ -874,7 +874,7 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
         return SGL(@"With Custom tab bar off, the bar shows Spotify's own tabs in Spotify's order. Your list is kept for when it is on again.");
     if (section == SGRNavbarSectionCompact && !SGRSystemTabBarOn())
         return SGL(@"Works together with Minimize on scroll and Compact mini player, below.");
-    if (section == SGRNavbarSectionLabels && SGRSystemTabBarOn()) return SGL(@"Names show when the tab bar stands at the bottom of the screen.");
+    if (section == SGRNavbarSectionLabels && SGRSystemTabBarOn() && !SGRUIKitTabBarOn()) return SGL(@"Names show when the tab bar stands at the bottom of the screen.");
     if (section == SGRNavbarSectionTabs)
         return SGL(SGRLegacyTabBarOn() ? @"Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it."
                                        : @"Drag a tab to move it. Tap a tab to rename it or change its icon. The check mark shows or hides it.");

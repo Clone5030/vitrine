@@ -112,9 +112,17 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *nativeHome = screen(pageRow(@"Home", @"house.fill", SGColorRGB(kScreensTile), ^UIViewController *{ return SGHomeSettingsPage(); }), native);
     nativeHome.searchAliases = @[@"Home & Library"];
     SGModRow *search = pageRow(@"Search", @"magnifyingglass", SGColorRGB(kScreensTile), ^UIViewController *{
+        SGModRow *inBar = SGFormerly(SGHideRow(@"Search field in the tab bar", SGRSystemTabBarAvailable()
+            ? @"In place of the one at the top of the page. Turns off Apple's tab bar" : @"In place of the one at the top of the page", SGRKeyBottomSearch), @"Bottom Search");
+        // Apple's bar has no room for it, so each of the two turns the other off (NowPlayingBarSettings.m).
+        inBar.changed = ^(BOOL on) {
+            if (!on || !SGHidden(SGRKeySystemTabBar)) return;
+            SGRestartWillChange(SGRKeySystemTabBar, ^id { return @(SGHidden(SGRKeySystemTabBar)); });
+            SGSetEnabled(SGRKeySystemTabBar, NO);
+        };
         return [[SGModPage alloc] initWithTitle:@"Search" intro:SGRestartNote sections:@[
             SGSection(nil, @[
-                SGFormerly(SGHideRow(@"Search field in the tab bar", @"In place of the one at the top of the page", SGRKeyBottomSearch), @"Bottom Search"),
+                inBar,
                 SGRSearchCodesRow(),
                 SGRSearchResultColorRow(),
                 SGRSearchTopCardRow(),

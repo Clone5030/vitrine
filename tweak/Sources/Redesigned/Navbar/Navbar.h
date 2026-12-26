@@ -66,6 +66,20 @@ void SGRRefreshTabBar(void);
 // TabBarSystem.x: the bar Spotify 9.2.10 has on an iPhone Duo, UIKit's own. Whether it is the one in place, its tabs made
 // again from the lists, and the glyph Spotify gave the tab `ident` on it (nil without that bar).
 BOOL SGRSystemTabBarOn(void);
+// TabBarUIKit.x: that bar on any iPhone. Off unless set, read at launch. Available where Spotify has the container and iOS
+// is 27 or later, which its maker asks for.
+#define SGRKeySystemTabBar @"spotifyglass.redesign.tabbar.system"
+BOOL SGRSystemTabBarAvailable(void);
+// Whether this launch has it. UIKit then minimizes the bar and places the mini player: whether it stands in the bar's row, and
+// its place in `host`'s coordinates (CGRectNull while there is none).
+BOOL SGRUIKitTabBarOn(void);
+BOOL SGRUIKitTabBarMinimized(void);
+CGRect SGRUIKitAccessoryFrame(UIView *host);
+CGRect SGRUIKitMinimizedRow(UIView *host);   // SGRTabBarMinimizedRow's answer for UIKit's bar
+void SGRUIKitTabBarLaidOut(void);            // the container was laid out
+@class UITabBarController;   // harness/stock-tabs has no UIKit
+void SGRUIKitTabBarLoaded(UITabBarController *container);
+void SGRUIKitTabBarMinimizeChanged(void);   // Minimize on scroll was switched
 void SGRRefreshSystemTabBar(void);
 UIImage *SGRSystemTabGlyph(NSString *ident, BOOL active);
 // The Apple-style icon of one of Spotify's tabs, nil while those are off (TabBar.x).

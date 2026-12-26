@@ -10,6 +10,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     // The tab bar reads the switch as each scroll goes; a bar minimized when it goes off grows back at once.
     SGModRow *minimize = SGFormerly(SGSwitchRow(@"Minimize on scroll", @"The bar shrinks in between two tabs as you scroll down", SGRKeyNavbarMinimize), @"Apple Music style");
     minimize.changed = ^(BOOL on) {
+        SGRUIKitTabBarMinimizeChanged();
         if (!on) {
             SGRSetTabBarScrollSquish(0, NO);
             SGRSetTabBarMinimized(NO, NO);
@@ -79,11 +80,22 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     SGModRow *motion = SGAppliesAtOnce(SGSwitchRow(@"Animated mini player cover", @"Plays once when the album changes, up to 1 MB each", SGRKeyBarMotion));
     motion.info = @"Only the names of albums and artists are sent to Apple Music. The cover stays still in Low Power Mode.";
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObject:minimize];
+    BOOL uikit = SGRUIKitTabBarOn();
+    if (SGRSystemTabBarAvailable()) {
+        SGModRow *apple = SGNeedsRestart(SGOptionRow(@"Apple's tab bar", @"iOS draws and shrinks the bar, not Vitrine. Turns off the search field in it", SGRKeySystemTabBar));
+        // Search's field needs the mod's own bar, so each of the two turns the other off (App/ModSettings.x).
+        apple.changed = ^(BOOL on) {
+            if (!on || !SGHidden(SGRKeyBottomSearch)) return;
+            SGRestartWillChange(SGRKeyBottomSearch, ^id { return @(SGHidden(SGRKeyBottomSearch)); });
+            SGSetEnabled(SGRKeyBottomSearch, NO);
+        };
+        [rows addObject:apple];
+    }
     if (expandOnUp) [rows addObject:expandOnUp];
-    if (scrollSquish) [rows addObject:scrollSquish];
-    if (keepMinimized) [rows addObject:keepMinimized];
+    if (scrollSquish && !uikit) [rows addObject:scrollSquish];
+    if (keepMinimized && !uikit) [rows addObject:keepMinimized];
+    if (!uikit) [rows addObject:compactBar];   // UIKit's place for the mini player has one height
     [rows addObjectsFromArray:@[
-        compactBar,
         progressBar,
         nextButton,
         artworkShape,

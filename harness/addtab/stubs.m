@@ -12,6 +12,10 @@
 
 void SGOpenModSettings(UIView *source) {}
 BOOL SGRSystemTabBarOn(void) { return NO; }   // only an iPhone Duo has that bar
+// TabBarUIKit.x, Apple's tab bar as an option: off here.
+BOOL SGRSystemTabBarAvailable(void) { return NO; }
+void SGRUIKitTabBarMinimizeChanged(void) {}
+BOOL SGRUIKitTabBarOn(void) { return NO; }
 void SGRRefreshTabBar(void) {}
 void SGRShrinkTabTitles(UIView *bar) {
     for (UIView *sub in bar.subviews) {

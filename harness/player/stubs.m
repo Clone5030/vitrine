@@ -435,3 +435,8 @@ NSUInteger SGRHarnessDJMenus(void) { return sg_djMenus; }   // how many times it
 #pragma mark - Shared/Player/SGAccount.x
 
 NSString *SGAccount(void) { return @"account"; }
+
+// TabBarUIKit.x, Apple's tab bar as an option: off here.
+BOOL SGRSystemTabBarAvailable(void) { return NO; }
+void SGRUIKitTabBarMinimizeChanged(void) {}
+BOOL SGRUIKitTabBarOn(void) { return NO; }

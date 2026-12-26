@@ -1223,7 +1223,15 @@ Redesigned:
                   minimized as soon as the app turns, whatever the tab bar switches say, so the bar and the card take one
                   row. A scroll up does not open it there. A tap on its circle, another tab or the search field does, and the
                   next scroll down minimizes it again (made for iOS 26's bar; the capsule bar below iOS 26 was not checked on its side). Spotify's container is no
-                  UITabBarController, so UIKit's tabBarMinimizeBehavior and bottomAccessory cannot do it.
+                  UITabBarController, so UIKit's tabBarMinimizeBehavior and bottomAccessory cannot do it. On Spotify 9.2.10 with
+                  iOS 27 they can: Apple's tab bar, a row of the same page, off unless set and read at launch, has Spotify make the
+                  controller it makes on an iPhone Duo (TabBarUIKit.x; one of Spotify's 20 questions "is this a Duo?" is
+                  answered yes, on the device, and the other 19 truly). UIKit then minimizes the bar, and an empty view as its
+                  bottomAccessory says where the card stands. The mod's scroll steps and its spring do not run.
+                  Each page is told its list (UIKit loses its own guess when a page above is closed), the accessory's own glass is
+                  clear, and its height is taken out of the pages' insets, where Spotify's room for the card already is. UIKit opens
+                  the bar again only at the top of a page or on a tap. Search field in the tab bar needs the mod's bar, so each of
+                  the two rows turns the other off. An iPhone Duo has this bar already and gets no row.
                   (A minimized bar comes back when an iPad's window is widened past compact, SGRExpandInWideWindow. The capsule
                   bar below iOS 26 asks on every pass which page is on screen and lights its tab, except under a finger, for a
                   moment after a tap and while Create's menu is up: lightOpenTab in TabBarLegacy.x.) The bars,
@@ -2837,7 +2845,8 @@ there with an app look on or below iOS 26. Checked against harness/tabbar (`colo
 On an iPhone Duo, Spotify 9.2.10 uses a `UITabBarController` with UIKit's own bar, which stands at the side of the screen, or at its
 foot with the phone open and upright. There `Navbar/TabBarSystem.x` puts the same choices into the controller's tabs, and TabBar.x draws
 nothing. The tab apart is UIKit's prominent tab, so there is room for one, Create unless Split tabs has another. The page leaves out
-Minimize and Fade under the bar, and app looks do not draw this bar. Three things UIKit does there (iOS 27.1): it shows a tab marked
+Minimize and Fade under the bar, and app looks do not draw this bar. With Apple's tab bar on, another iPhone has the same bar at its foot
+(harness/tabbar's `caller-text-check.c` tests how the one question is told from the others). Three things UIKit does there (iOS 27.1): it shows a tab marked
 hidden all the same, so a hidden one is left out of the list; it takes up a new order at the side only at the change after, so one tab
 goes out first; and it draws the names white or black from the style of the view that holds the buttons, whatever their color is.
 `appleTable` in TabBar.x holds the list, keyed by the name of the Encore glyph Spotify gave the tab (not by the tab's title, so it works in every language); to cover another tab, add its glyph's name there. Glyph names are the class methods of Spotify's `SPTEncoreIcon` (`home`, `search`, `collection`, `plus`, `spotifyLogo`), which the Add a tab sheet lists as its Encore icons. Checked

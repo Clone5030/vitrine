@@ -158,7 +158,8 @@ static NSArray<UITab *> *composedTabs(UITab *open, NSString **prominent) {
         [tabs removeObject:apart];
         [tabs addObject:apart];
     }
-    *prominent = apart ? apart.identifier : sg_stockProminent;
+    // Spotify sets Create apart for the Duo. On another iPhone only the page's split tab stands apart, as on the mod's own bar.
+    *prominent = apart ? apart.identifier : SGRUIKitTabBarOn() ? nil : sg_stockProminent;
     // One of Spotify's pages stays, hidden or not: without it the app would have nothing to start on.
     UITab *kept = apart && hasPage(apart) ? apart : nil;
     if (!kept) for (UITab *tab in tabs) if (hasPage(tab) && ![entries[identOf(tab)][SGRNavbarHidden] boolValue]) kept = kept ?: tab;
@@ -325,6 +326,15 @@ static void colorPlatters(UITabBarController *container) {
         SGRTintTabBarPlatter(platter);
         glass = ((id (*)(id, SEL))objc_msgSend)(platter, get);
     }
+    // The minimized bar's circles stand on glass of their own, with buttons that are no tab's.
+    if (SGRUIKitTabBarMinimized()) for (UIView *view in container.tabBar.subviews) {
+        // The split tab's circle is inside a view of its own.
+        for (UIView *platter in [@[view] arrayByAddingObjectsFromArray:view.subviews]) {
+            if (platter.hidden || !SGClassNamed(platter.class, @"PlatterView")) continue;
+            setStyle(platter, SGRTabBarStyle());
+            SGRTintTabBarPlatter(platter);
+        }
+    }
     if (!SGRTabBarColor() && !SGRBarTint()) glass = nil;
     UIColor *tint = [glass respondsToSelector:@selector(tintColor)] ? ((UIColor *(*)(id, SEL))objc_msgSend)(glass, @selector(tintColor)) : nil;
     __weak UITabBarController *weakContainer = container;
@@ -378,6 +388,7 @@ static void colorPlatters(UITabBarController *container) {
         return NO;
     };
     SGRRefreshSystemTabBar();
+    SGRUIKitTabBarLoaded(self);
 }
 
 - (void)viewDidLayoutSubviews {
@@ -397,6 +408,7 @@ static void colorPlatters(UITabBarController *container) {
     }
     colorPlatters(self);
     if (SGStartPagePending) SGStartPageTabsPlaced();
+    SGRUIKitTabBarLaidOut();
 }
 
 - (BOOL)tabBarController:(UITabBarController *)controller shouldSelectTab:(UITab *)tab {

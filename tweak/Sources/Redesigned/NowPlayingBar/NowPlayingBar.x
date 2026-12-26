@@ -70,7 +70,7 @@ BOOL SGRBarCompactByDefault(UIWindow *window) {
 }
 
 BOOL SGRIsBarCompact(UIWindow *window) {
-    return SGFlag(SGRKeyBarCompact, SGRBarCompactByDefault(window));
+    return SGRUIKitTabBarOn() || SGFlag(SGRKeyBarCompact, SGRBarCompactByDefault(window));   // UIKit's place is 48 pt high
 }
 
 // Compact 48pt card styling applies whenever Compact mini player is on, or when minimized into a compact sandwich.
@@ -733,7 +733,7 @@ static BOOL setEdges(UIView *bar, CGFloat left, CGFloat right) {
         return YES;
     }
     BOOL rtl = SGRIsRTL(superview);
-    if (rtl && !sg_wide) return NO;
+    if (rtl && !sg_wide && !SGRUIKitTabBarOn()) return NO;
     if (!sg_constants) sg_constants = [NSMapTable weakToStrongObjectsMapTable];
     NSUInteger held = 0;
     BOOL changed = NO;
@@ -1627,7 +1627,11 @@ static CGAffineTransform uninlineTransform(UIView *bar) {
     CGFloat dy = compactDy + sg_searchShiftY;
     UIView *view = bar.superview;
     CGRect tabs = SGRTabBarGlassBeside(view.superview);
-    if (!CGRectIsNull(tabs)) {
+    CGRect place = SGRUIKitTabBarOn() && !SGRUIKitTabBarMinimized() ? SGRUIKitAccessoryFrame(view.superview) : CGRectNull;
+    if (!CGRectIsNull(place)) {
+        CGRect track = CGRectIsNull(sg_trackFrame) ? bar.frame : sg_trackFrame;
+        dy = CGRectGetMidY(place) - (view.center.y - view.bounds.size.height / 2 + CGRectGetMidY(track));
+    } else if (!CGRectIsNull(tabs)) {
         // Beside the tab bar the card is level with it. A larger way is a card above the bar, or one of them on its way.
         CGRect track = CGRectIsNull(sg_trackFrame) ? bar.frame : sg_trackFrame;
         CGFloat level = CGRectGetMidY(tabs) - (view.center.y - view.bounds.size.height / 2 + CGRectGetMidY(track));

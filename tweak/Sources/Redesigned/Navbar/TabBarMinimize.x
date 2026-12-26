@@ -163,7 +163,7 @@ static void attachPanWatcher(UIScrollView *scrollView) {
 - (void)setContentOffset:(CGPoint)offset {
     CGFloat before = self.contentOffset.y;
     %orig;
-    if (sg_answering) return;
+    if (sg_answering || SGRUIKitTabBarOn()) return;   // UIKit does it there
     // Off, only a phone on its side minimizes the bar. The count starts afresh once a scroll matters again.
     if (!SGEnabled(SGRKeyNavbarMinimize) && !SGRTabBarMinimized() && !SGRSideways(self.window)) {
         if (self == sg_page) sg_page = nil;
@@ -198,6 +198,7 @@ static void attachPanWatcher(UIScrollView *scrollView) {
         // The capsule bar (iOS < 26) stays as it is: Spotify's pictures of the bars are of the minimized row, and
         // growing the real bar back under them drew a full bar beneath the circles (two bars in the swipe that
         // opens the player from the minimized bar). On iOS 26 it stays minimized unless that is switched off or Reduce Motion is on.
+        if (SGRUIKitTabBarOn()) return;
         if (SGRLegacyTabBarOn() || SGRTabBarKeepsMinimized()) {
             if (!SGRLegacyTabBarOn()) SGRSetTabBarScrollSquish(0, NO);
             return;

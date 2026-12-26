@@ -148,3 +148,6 @@ void SGRRefreshTabBar(void) {}
 @implementation SGFontPreview
 - (void)showFont:(UIFont *(^)(CGFloat size, BOOL bold))make {}
 @end
+
+// TabBarUIKit.x, Apple's tab bar as an option: off here.
+BOOL SGRSystemTabBarAvailable(void) { return NO; }

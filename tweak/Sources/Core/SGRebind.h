@@ -13,6 +13,10 @@
 // Returns YES when at least one slot named `symbol` (without the leading underscore) was repointed.
 // `original` receives what the first slot held, which is what the replacement calls on.
 BOOL SGRebindImport(const char *symbol, void *replacement, void **original);
+// The same for a function whose name is not in the binary's symbol table: Spotify's build strips the Swift names there, so
+// SGRebindImport says NO to them. It is looked up among what the loaded libraries export, and the slots that hold its
+// address are repointed. `original` receives that address.
+BOOL SGRebindStrippedImport(const char *symbol, void *replacement, void **original);
 
 // Where the import page cannot be written (a jailbreak that makes Spotify's __DATA_CONST unchangeable: an iPhone 11 on
 // Dopamine, iOS 17.5.1), the function itself is hooked with the jailbreak's own hooker, ElleKit's (Substrate's)

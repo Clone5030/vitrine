@@ -113,7 +113,8 @@ turns, no title cut at any point, every check IN STEP. Under Reduce Motion (`def
 com.apple.Accessibility ReduceMotionEnabled` in the simulator) the bar and the card change in the same frame.
 
 `make check` runs the C checks here on any machine: the scroll's steps (`minimize-check.c`), the rolling circle
-(`roll-geometry-check.c`), the wide card's size (`wide-card-check.c`) and the ink on a color (`ink-check.c`).
+(`roll-geometry-check.c`), the wide card's size (`wide-card-check.c`), the ink on a color (`ink-check.c`) and how
+Apple's tab bar tells the tab bar's question for the Duo from Spotify's others (`caller-text-check.c`).
 
 `jam` plays a Jam: a strip under the class name of Spotify's (a SwiftUI hosting view of
 `Jam_AttachmentsImpl.JamHatElement`, 44 pt) over the card, both in a view painted the album color too,
