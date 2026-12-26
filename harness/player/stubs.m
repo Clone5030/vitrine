@@ -114,7 +114,10 @@ void SGReportPlayerStateAgain(void) {
 
 #pragma mark - Shared/Haptics
 
-void SGPlayFeedback(NSInteger feedback) {}
+// Every tap asked for, in order (`volume`).
+NSMutableArray<NSNumber *> *sg_harnessTaps;
+void SGPlayFeedback(NSInteger feedback) { [sg_harnessTaps addObject:@(feedback)]; }
+void SGGestureSetObserver(void (^observer)(NSInteger action)) {}
 void SGPrepareFeedback(NSInteger feedback) {}
 
 #pragma mark - Shared/LyricsSources
@@ -399,11 +402,6 @@ NSString *SGRSaveSymbol(BOOL saved) {
 // ArtistBlock.m: the mock tracks have one artist each, which the landscape player reads from the track itself.
 NSString *const SGArtistName = @"name";
 NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }
-// ControlHaptics.x.
-void SGScrubBegan(float position) {}
-void SGScrubMoved(float position) {}
-BOOL SGScrubPassedMark(float *at, float to) { return NO; }
-void SGScrubSetMarks(NSArray<NSNumber *> *marks) {}
 // AppLandscape.x: the harness' own window doesn't turn with the player.
 BOOL SGRAppTurns(void) { return NO; }
 BOOL SGRWideBothWays(CGSize size) { return MIN(size.width, size.height) > 500; }

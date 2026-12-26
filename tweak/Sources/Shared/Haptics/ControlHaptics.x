@@ -123,19 +123,16 @@ static void controlActed(UIControl *control, ControlKind kind, BOOL wasPaused) {
 
 #pragma mark - scrubbing
 
-static int sg_scrubTenth;
-static BOOL sg_scrubAtEdge;
-static NSUInteger sg_scrubTicks;
-static float sg_scrubAt;
 static NSArray<NSNumber *> *sg_scrubMarks;
+static SGScrub sg_songScrub;   // Spotify's own bar
 
 static float positionOf(UISlider *slider) {
     float span = slider.maximumValue - slider.minimumValue;
     return span > 0 ? (slider.value - slider.minimumValue) / span : 0;
 }
 
-static BOOL atEdge(float position) {
-    return position <= kScrubEdge || position >= 1 - kScrubEdge;
+static BOOL within(float edge, float position) {
+    return position <= edge || position >= 1 - edge;
 }
 
 void SGScrubSetMarks(NSArray<NSNumber *> *marks) {
@@ -152,50 +149,48 @@ BOOL SGScrubPassedMark(float *at, float to) {
     return passed;
 }
 
-void SGScrubBegan(float position) {
-    sg_scrubAt = position;
-    sg_scrubTenth = (int)floor(MIN(position, 0.9999f) * 10);
-    sg_scrubAtEdge = atEdge(position);
-    sg_scrubTicks = 0;
+void SGScrubBegan(SGScrub *scrub, float position, BOOL song) {
+    *scrub = (SGScrub){.tenth = (int)floor(MIN(position, 0.9999f) * 10), .at = position, .atEdge = within(kScrubEdge, position), .song = song};
     SGPlayFeedback(SGFeedbackGrab);
     SGPrepareFeedback(SGFeedbackDetent);
 }
 
-void SGScrubMoved(float position) {
-    BOOL edge = atEdge(position), passes = SGScrubPassedMark(&sg_scrubAt, position);
-    if (edge) {
-        if (!sg_scrubAtEdge) SGPlayFeedback(SGFeedbackEdge);
-        sg_scrubAtEdge = YES;
-        sg_scrubTenth = (int)floor(MIN(position, 0.9999f) * 10);
+void SGScrubMoved(SGScrub *scrub, float position) {
+    BOOL passes = scrub->song && SGScrubPassedMark(&scrub->at, position);
+    // Left again only a little further in, so a finger resting where the end begins plays it once.
+    if (within(scrub->atEdge ? kScrubEdge + kScrubHysteresis : kScrubEdge, position)) {
+        if (!scrub->atEdge) SGPlayFeedback(!scrub->song && position > 0.5f ? SGFeedbackFull : SGFeedbackEdge);
+        scrub->atEdge = YES;
+        scrub->tenth = (int)floor(MIN(position, 0.9999f) * 10);
         return;
     }
-    sg_scrubAtEdge = NO;
+    scrub->atEdge = NO;
     int tenth = (int)floor(position * 10);
     if (passes) {
         // In place of the tick of a tenth just beside it.
-        sg_scrubTenth = tenth;
-        sg_scrubTicks++;
+        scrub->tenth = tenth;
+        scrub->ticks++;
         SGPlayFeedback(SGFeedbackMark);
         return;
     }
-    if (tenth == sg_scrubTenth) return;
-    float boundary = (tenth > sg_scrubTenth ? tenth : sg_scrubTenth) / 10.0f;
+    if (tenth == scrub->tenth) return;
+    float boundary = (tenth > scrub->tenth ? tenth : scrub->tenth) / 10.0f;
     if (fabsf(position - boundary) < kScrubHysteresis) return;
-    sg_scrubTenth = tenth;
-    sg_scrubTicks++;
+    scrub->tenth = tenth;
+    scrub->ticks++;
     SGPlayFeedback(SGFeedbackDetent);
 }
 
 %hook _TtCO17NowPlaying_ECMKit11ProgressBar6Slider
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     BOOL tracking = %orig;
-    if (tracking && SGEnabled(SGKeyControlHaptics)) SGScrubBegan(positionOf((UISlider *)self));
+    if (tracking && SGEnabled(SGKeyControlHaptics)) SGScrubBegan(&sg_songScrub, positionOf((UISlider *)self), YES);
     return tracking;
 }
 
 - (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     BOOL tracking = %orig;
-    if (SGEnabled(SGKeyControlHaptics)) SGScrubMoved(positionOf((UISlider *)self));
+    if (SGEnabled(SGKeyControlHaptics)) SGScrubMoved(&sg_songScrub, positionOf((UISlider *)self));
     return tracking;
 }
 
@@ -204,7 +199,7 @@ void SGScrubMoved(float position) {
     if (!SGEnabled(SGKeyControlHaptics)) return;
     SGPlayFeedback(SGFeedbackRelease);
     static NSUInteger logged;
-    if (logged++ < 3) SGLog(@"redesign haptics: scrubbed to %.2f of the song, %lu ticks", positionOf((UISlider *)self), (unsigned long)sg_scrubTicks);
+    if (logged++ < 3) SGLog(@"redesign haptics: scrubbed to %.2f of the song, %lu ticks", positionOf((UISlider *)self), (unsigned long)sg_songScrub.ticks);
 }
 %end
 

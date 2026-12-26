@@ -132,6 +132,9 @@ come late, out of order, or not at all.
   it without asking the server again. Fluid and then Animated again bring it back at once. The clip's address is
   the run's own, so the store never has it from a run before. The log ends with
   `preview checks: n of 7 right -- PASS` or `FAIL`; on the sources before the fix it read 5 of 7.
+- `volume` drags the volume row in code and reads the taps it asks for: the progress bar's grab, tick at each tenth, end, the
+  volume's own tap at full, and release, none at the song's chorus, and none when the volume moves without a finger. It never moves the simulator's
+  volume. The log ends with `volume checks: n of 11 right -- PASS` or `FAIL`.
 - `turnedtitle` touches the landscape player's title and artist: a tap fires the upright one's own, a swipe skips, and a drag
   down, on the progress bar or on the volume does neither. The player is a mock. The log ends with
   `turnedtitle checks: n of 20 right -- PASS` or `FAIL`. Not checked: Reduce Motion and right to left.
