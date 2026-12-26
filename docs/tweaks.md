@@ -1343,7 +1343,13 @@ Redesigned:
                   Contrast), from 0.10 to 0.80, only where text is: a band under the header and from above the title
                   down; behind the lyrics it covers the whole clip, 0.15 darker (issue #101). A track that changes
                   while the player cannot be seen (no window, or the app not in front) takes the last clip away at
-                  once. Checked in the simulator against harness/player/ (`motion`). The Visualizer
+                  once. Checked in the simulator against harness/player/ (`motion`). Cover shape at Full width
+                  (spotifyglass.redesign.player.coverShape 2, iPhone only) gives a song without a clip its still cover the same way:
+                  edge to edge from the top to the title, cut at its sides, eased into the field, which goes on under it, and kept as
+                  one bitmap, so it adds no frame. It uses the 640 pixel picture the Kit has already read, fades away behind the lyrics
+                  and the queue, and does not shrink on a pause. An episode, an ad, a music video, the DJ speaking, a cover under
+                  300 pixels, a song with none and a player less than 1.6 times as tall as wide (an open iPhone Duo) keep the
+                  rounded card. Checked against harness/player/ (`fill`). The Visualizer
                   (PlayerVisualiser.m) draws two soft hills of the song's spectrum across the foot of the player, the kick
                   a mound in the middle (the two bands under 80 Hz are left out, and the kick's bands stand at least as
                   tall as the bands beside them, so the middle is never a notch), as light in the cover's flow colors

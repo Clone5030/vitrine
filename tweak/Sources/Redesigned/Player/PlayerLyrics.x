@@ -903,9 +903,9 @@ static void setOpen(BOOL open, BOOL animated) {
     SGRPlayerLyricsOverlay *overlay = overlayIn(host);
     if (l.ok) place(overlay, host, l);
     CGAffineTransform away = thumbTransform(l);
-    // Over an animated artwork the cover is hidden, so the thumbnail fades where it sits rather than flying
+    // Over an animated artwork or a full width cover the card is hidden, so the thumbnail fades where it sits rather than flying
     // to or from an empty slot. Under a style there is no slot at all.
-    BOOL fades = styled || SGRPlayerMotionShowing();
+    BOOL fades = styled || SGRPlayerCoverReplaced();
     // The state it starts from, so the animation has both ends of every value and nothing jumps into it.
     overlay.thumb.transform = open && !fades ? CGAffineTransformIdentity : away;
     overlay.thumb.alpha = open && fades ? 0 : 1;

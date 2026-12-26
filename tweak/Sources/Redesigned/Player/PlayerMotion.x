@@ -33,6 +33,12 @@
 // On a skip the last clip stays a moment (kHandOver), so a clip already in the store (the next track's is
 // fetched ahead, SGMotionFollower) crosses over it with no cover between.
 //
+// With Cover shape on Full width, the still cover of a song without a clip is drawn the same way (rest): from the top to
+// about the title, cut at its sides, and faded into the field, which goes on under it and shows below. Its fade and dim are
+// drawn once and kept as one bitmap, so it costs a composited layer and no frame of its own. Behind the lyrics and the
+// queue it fades away for the background chosen. A clip that comes in crosses over it, and it is what a clip leaves
+// behind. Episodes, ads, a song with no cover of its own and a player that is not tall enough keep the card.
+//
 // Spotify's music video (Switch to video) draws in one of three of its units, each told by its video surface
 // as the video comes and goes: while one shows it, the clip goes and the cover comes back, as for Fluid.
 #import <AVFoundation/AVFoundation.h>
@@ -62,6 +68,13 @@ static const CGFloat kBlurByControls = 0.6, kBlurRamp = 96;
 static const NSTimeInterval kGiveUp = 5;
 // Seconds the last track's clip stays on a skip for the next one's to come in over it.
 static const NSTimeInterval kHandOver = 0.4;
+// The still cover's height as a share of its width, which cuts a square one by 13% at each side, and of the screen at most;
+// where it starts to fade, eased, as a share of its height; and how tall the player is for it, in its own widths.
+static const CGFloat kStillAspect = 1.35, kStillMost = 0.66, kStillFadeFrom = 0.68, kStillPlayer = 1.6;
+// How far its dim fades under the header, eased: over a white cover a short one draws a gray band.
+static const CGFloat kStillDimFade = 130;
+// A cover with a side shorter than this, in pixels, is too coarse to fill the player: the now playing bar's, a local file's.
+static const CGFloat kStillPixels = 300;
 // The dim's floor and ceiling, and what the lyrics add to it.
 static const CGFloat kDimLeast = 0.10, kDimMost = 0.80, kDimLyrics = 0.15;
 // The dim's band at the top, under the status bar and the header: whole down to this share of the screen, so
@@ -110,9 +123,9 @@ static void addLuminances(CGImageRef image, NSMutableData *into) {
     }
 }
 
-// The 75th percentile of the luminances: the bright end the text has to stand out against, past a few
-// highlights.
-static CGFloat brightEnd(NSData *luminances) {
+// The bright end of the luminances, which the text has to stand out against: the 75th percentile, past a few highlights.
+// Of a still's head the brightest: a cover's own light title on dark ground lies right behind the header.
+static CGFloat brightEnd(NSData *luminances, BOOL still) {
     NSUInteger count = luminances.length / sizeof(float);
     if (!count) return 0;
     NSMutableData *sorted = [luminances mutableCopy];
@@ -120,7 +133,7 @@ static CGFloat brightEnd(NSData *luminances) {
         float x = *(const float *)a, y = *(const float *)b;
         return x < y ? -1 : x > y;
     });
-    return ((const float *)sorted.bytes)[(count - 1) * 3 / 4];
+    return ((const float *)sorted.bytes)[still ? count - 1 : (count - 1) * 3 / 4];
 }
 
 // The mean color of the poster's last rows (kFootRows): drawn 16 pixels wide and averaged. A row's own colors
@@ -146,9 +159,12 @@ static UIColor *footColor(CGImageRef poster) {
 
 @interface SGRPlayerMotionView : UIView <SGPlayerStateObserver>
 @property (nonatomic) CGFloat screenHeight;
+// It shows a still cover (showStill), which fills its bounds, and no clip.
+@property (nonatomic, readonly) BOOL still;
 // Runs when the clip has drawn nothing kGiveUp seconds after it was first on screen in front.
 @property (nonatomic, copy) void (^gaveUp)(void);
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster;
+- (void)showStill:(UIImage *)cover animated:(BOOL)animated;
 - (void)appear:(BOOL)animated then:(void (^)(void))done;
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
 @end
@@ -170,6 +186,7 @@ static UIColor *footColor(CGImageRef poster) {
     UIVisualEffectView *_seamBlur;
     CGFloat _aspect;
     BOOL _timing;   // the give-up's count is running
+    UIImage *_cover;   // the still cover, nil for a clip
 }
 
 // What fades is the effect views' effect, never their alpha or an ancestor's: UIKit draws a blur under a
@@ -255,6 +272,10 @@ static UIBlurEffect *blurEffect(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
+    if (_cover) {
+        [self layOutStill:bounds];
+        return;
+    }
     CGFloat width = bounds.size.width, total = MAX(1, bounds.size.height);
     CGFloat screen = _screenHeight > 0 ? _screenHeight : total;
     CGFloat height = round(width * _aspect);
@@ -277,6 +298,75 @@ static UIBlurEffect *blurEffect(void) {
     _seamMask.frame = bounds;
     _seamMask.locations = @[at(blurFrom), at(blurFrom + kBlurRamp)];
     [CATransaction commit];
+}
+
+// Black down to `from`, then clear by `to`, eased at both ends: a straight ramp shows a line where it starts.
+static void easeOut(CAGradientLayer *gradient, CGFloat from, CGFloat to) {
+    NSMutableArray *colors = [NSMutableArray array], *stops = [NSMutableArray array];
+    for (int i = 0; i <= 8; i++) {
+        CGFloat t = i / 8.0;
+        [colors addObject:(id)[UIColor colorWithWhite:0 alpha:1 - t * t * (3 - 2 * t)].CGColor];
+        [stops addObject:@(from + (to - from) * t)];
+    }
+    gradient.colors = colors;
+    gradient.locations = stops;
+}
+
+- (void)layOutStill:(CGRect)bounds {
+    CGFloat height = MAX(1, bounds.size.height), screen = _screenHeight > 0 ? _screenHeight : height;
+    _picture.frame = bounds;
+    // One bitmap of the picture, its fade and its dim, drawn again only when one of them changes, however the field moves.
+    _picture.layer.shouldRasterize = YES;
+    _picture.layer.rasterizationScale = MAX(1, self.traitCollection.displayScale);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _still.frame = bounds;
+    _clipMask.frame = bounds;
+    _dim.frame = bounds;
+    CGFloat topEnd = screen * kDimTop;
+    easeOut(_dim, MIN(1, topEnd / height), MIN(1, (topEnd + kStillDimFade) / height));
+    [CATransaction commit];
+}
+
+- (BOOL)still {
+    return _cover != nil;
+}
+
+// The part of a cover that lies under the status bar and the header: the top quarter of what is not cut away.
+static CGImageRef headOf(CGImageRef cover) CF_RETURNS_RETAINED {
+    CGFloat width = CGImageGetWidth(cover), height = CGImageGetHeight(cover);
+    CGFloat shownWidth = MIN(width, height / kStillAspect), shownHeight = MIN(height, width * kStillAspect);
+    return CGImageCreateWithImageInRect(cover, CGRectMake((width - shownWidth) / 2, (height - shownHeight) / 2, shownWidth, shownHeight / 4));
+}
+
+// Another cover crosses over the last in the same layer, so nothing shows through between the two.
+- (void)showStill:(UIImage *)cover animated:(BOOL)animated {
+    if (cover == _cover) return;
+    BOOL first = !_cover;
+    _cover = cover;
+    _luminances = [NSMutableData data];
+    // In two halves, so that a title's strokes are not averaged away with the ground between them.
+    CGImageRef head = headOf(cover.CGImage);
+    CGFloat half = CGImageGetWidth(head) / 2.0, tall = CGImageGetHeight(head);
+    for (int i = 0; i < 2; i++) {
+        CGImageRef side = CGImageCreateWithImageInRect(head, CGRectMake(i * half, 0, half, tall));
+        addLuminances(side, _luminances);
+        CGImageRelease(side);
+    }
+    CGImageRelease(head);
+    [CATransaction begin];
+    [CATransaction setDisableActions:first || !animated];
+    [CATransaction setAnimationDuration:SGRCrossfade];
+    if (first) {
+        // Nothing under it but the field, and no text over its foot: no color drawn on, no blur, no dim there.
+        _foot.hidden = YES;
+        _seamBlur.hidden = YES;
+        easeOut(_clipMask, kStillFadeFrom, 1);
+    }
+    _still.contents = (__bridge id)cover.CGImage;
+    [self updateDim];
+    [CATransaction commit];
+    [self setNeedsLayout];
 }
 
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {
@@ -334,8 +424,8 @@ static UIBlurEffect *blurEffect(void) {
 
 - (void)updateDim {
     // Reduce Transparency puts the lyrics on black, as the material it replaced went opaque there.
-    CGFloat dim = _lyricsUp && SGRReduceTransparency() ? 1
-        : SGRPlayerClipDim(brightEnd(_luminances), UIAccessibilityDarkerSystemColorsEnabled(), _lyricsUp);
+    CGFloat dim = _lyricsUp && !_cover && SGRReduceTransparency() ? 1
+        : SGRPlayerClipDim(brightEnd(_luminances, _cover != nil), UIAccessibilityDarkerSystemColorsEnabled(), _lyricsUp && !_cover);
     _dim.opacity = (float)dim;
 }
 
@@ -343,8 +433,8 @@ static UIBlurEffect *blurEffect(void) {
 - (void)appear:(BOOL)animated then:(void (^)(void))done {
     _picture.alpha = 0;
     void (^apply)(void) = ^{
-        self->_picture.alpha = 1;
-        self->_seamBlur.effect = blurEffect();
+        self->_picture.alpha = self->_cover && self->_lyricsUp ? 0 : 1;
+        if (!self->_cover) self->_seamBlur.effect = blurEffect();
     };
     if (animated) {
         SGRAnimate(SGRMotionFade, apply, ^(BOOL finished) {
@@ -376,6 +466,12 @@ static UIBlurEffect *blurEffect(void) {
     // Asked again on every footer layout pass: the same state again would restart the fade.
     if (blurred == _lyricsUp) return;
     _lyricsUp = blurred;
+    if (_cover) {
+        void (^apply)(void) = ^{ self->_picture.alpha = blurred ? 0 : 1; };
+        if (animated) SGRAnimate(SGRMotionFade, apply, nil);
+        else apply();
+        return;
+    }
     NSUInteger turn = ++_blurTurn;
     CALayer *layer = _picture.layer;
     if (blurred && !layer.filters && !SGRReduceTransparency()) {
@@ -456,7 +552,8 @@ static UIBlurEffect *blurEffect(void) {
 
 static SGRPlayerMotionView *sg_motion;
 static NSString *sg_track;
-static NSString *sg_shown;   // the track sg_motion is the clip of
+static NSString *sg_shown;   // the track sg_motion is the clip or the cover of
+static BOOL sg_walking;   // a clip may play for sg_track
 static NSUInteger sg_begun;   // counts the walks begun, so a poster read for an earlier one is dropped
 // The clip sg_motion plays and its poster, for the Player page's showcase (SGRPlayerMotionPreview).
 static NSURL *sg_motionFile;
@@ -468,6 +565,21 @@ static BOOL sg_covering;
 static __weak CALayer *sg_maskedCovers;
 static __weak CALayer *sg_coverMask;
 
+// Whether the player is tall enough for the cover to fill its top: not a phone on its side or an open iPhone Duo.
+static BOOL stillFits(SGRArtworkField *field) {
+    CGSize size = field.window ? CGSizeMake(field.bounds.size.width, field.window.bounds.size.height) : CGSizeZero;
+    return size.width <= 0 || size.height >= size.width * kStillPlayer;
+}
+
+// Down to the title, and no taller than cuts too much off the sides. The height it has stands while no cover is found,
+// between two of them on a swipe.
+static CGFloat stillHeight(SGRArtworkField *field, CGFloat screen) {
+    CGRect area = SGRPlayerArtworkAreaIn(field);
+    if (CGRectIsNull(area) && sg_motion.superview == field && sg_motion.bounds.size.width == field.bounds.size.width) return sg_motion.bounds.size.height;
+    CGFloat height = MIN(field.bounds.size.width * kStillAspect, screen * kStillMost);
+    return round(CGRectIsNull(area) ? height : MIN(height, CGRectGetMaxY(area)));
+}
+
 // The clip from the top of the field, as wide as it is, its foot down to the bottom of the field's bleed.
 static void layOut(void) {
     SGRArtworkField *field = SGRPlayerField();
@@ -475,7 +587,7 @@ static void layOut(void) {
     if (sg_motion.superview != field) [field addSubview:sg_motion];
     CGSize size = field.bounds.size;
     CGFloat screen = field.window.bounds.size.height ?: size.height;
-    CGRect frame = CGRectMake(0, 0, size.width, MAX(size.height, screen) + field.bleed.bottom);
+    CGRect frame = CGRectMake(0, 0, size.width, sg_motion.still ? stillHeight(field, screen) : MAX(size.height, screen) + field.bleed.bottom);
     if (!CGRectEqualToRect(sg_motion.frame, frame)) sg_motion.frame = frame;
     sg_motion.screenHeight = screen;
     // A field Spotify built again, or the first one after a clip that came in before it, is covered too.
@@ -549,6 +661,13 @@ static void setCoverShown(BOOL shown, BOOL animated) {
 }
 
 void SGRPlayerMotionFieldLaidOut(void) {
+    static BOOL misfit;
+    BOOL fits = stillFits(SGRPlayerField());
+    // Also a cover that came in while the player was closed and had no size to be judged by.
+    if (SGRPlayerCoverFills() && (fits == misfit || (!fits && sg_motion.still))) {
+        misfit = !fits;
+        SGRPlayerMotionFollowCover();
+    }
     layOut();
     setCoverShown(sg_motion == nil, NO);
 }
@@ -556,11 +675,22 @@ void SGRPlayerMotionFieldLaidOut(void) {
 // A clip that came in before the player opened finds no cover to hide at the field's first pass, the covers
 // laying out after it (issue #19: the cover over the clip after a relaunch), so each cover's layout asks too.
 void SGRPlayerMotionCoverLaidOut(void) {
+    if (sg_motion.still) layOut();   // the first cover to lay out says where the title is
     setCoverShown(sg_motion == nil, NO);
 }
 
 BOOL SGRPlayerMotionShowing(void) {
+    return sg_motion && !sg_motion.still;
+}
+
+BOOL SGRPlayerCoverReplaced(void) {
     return sg_motion != nil;
+}
+
+UIView *SGRPlayerCoverPreview(UIView *last, UIImage *cover) {
+    SGRPlayerMotionView *preview = (SGRPlayerMotionView *)last ?: [[SGRPlayerMotionView alloc] initWithFrame:CGRectZero];
+    [preview showStill:cover animated:preview.window != nil];
+    return preview;
 }
 
 static UIView *previewOf(NSURL *file, UIImage *poster) {
@@ -686,6 +816,56 @@ static void clear(BOOL animated) {
     if (old) tellChanged();
 }
 
+// Whether the playing song's cover is to fill the player where it has no clip.
+static BOOL stillWanted(void) {
+    return SGRPlayerCoverFillsFor(SGURIString(SGPlayerState().track.URI)) && !videoShowing() && !SGPlayerVoice() && stillFits(SGRPlayerField());
+}
+
+// The playing song's own cover, nil until it has been read and for a song that names none: what a screen shows for that
+// one is Spotify's placeholder.
+static UIImage *stillCover(void) {
+    NSString *of = nil, *identity = nil;
+    UIImage *cover = SGRNowPlayingArtwork(&of, &identity);
+    if (![of isEqualToString:SGURIString(SGPlayerState().track.URI)]) return nil;
+    if ([identity hasPrefix:@"track:"] && ![identity hasSuffix:@"#exact"]) return nil;
+    // The layer draws the pixels as they are stored, so a local file's photo stored on its side stays on the card.
+    CGImageRef picture = cover.imageOrientation == UIImageOrientationUp ? cover.CGImage : NULL;
+    return picture && MIN(CGImageGetWidth(picture), CGImageGetHeight(picture)) >= kStillPixels ? cover : nil;
+}
+
+// What the player shows with no clip: the cover over its top with Full width, else the card.
+static void rest(void) {
+    UIImage *cover = stillWanted() ? stillCover() : nil;
+    if (!cover) {
+        if (sg_motion) clear(YES);
+        return;
+    }
+    if (sg_motion.still) {
+        sg_shown = sg_track;
+        [sg_motion showStill:cover animated:seen(sg_motion)];
+        return;
+    }
+    clear(YES);
+    sg_motion = [[SGRPlayerMotionView alloc] initWithFrame:CGRectZero];
+    sg_shown = sg_track;
+    [sg_motion showStill:cover animated:NO];
+    layOut();
+    SGRPlayerVisualiserUpdate();   // its hills stay in front
+    [sg_motion setBlurred:SGRPlayerStageOpen() animated:NO];
+    BOOL animated = seen(sg_motion);
+    [sg_motion appear:animated then:^{}];
+    setCoverShown(NO, animated);
+    SGLog(@"redesign player: the cover fills the top, %.0fx%.0f from %zu pixels", sg_motion.bounds.size.width, sg_motion.bounds.size.height, CGImageGetWidth(cover.CGImage));
+}
+
+void SGRPlayerMotionFollowCover(void) {
+    BOOL current = [sg_track isEqualToString:sg_shown];
+    // This song's clip stays, and so does the last song's picture while beginTrack waits for this one's clip or cover: the
+    // bar's small picture can be read before the cover is fetched.
+    if (sg_motion && (current ? !sg_motion.still : sg_walking || (stillWanted() && !stillCover()))) return;
+    rest();
+}
+
 static void show(NSString *track, NSURL *file) {
     if (!file || ![track isEqualToString:sg_track]) return;
     NSUInteger begun = sg_begun;
@@ -701,7 +881,7 @@ static void show(NSString *track, NSURL *file) {
         motion.gaveUp = ^{
             if (!weakMotion || sg_motion != weakMotion) return;
             SGLog(@"redesign player: animated artwork %@ drew nothing in %.0f s, given up", file.lastPathComponent, kGiveUp);
-            clear(YES);
+            rest();
         };
         [sg_motion playFile:file poster:poster];
         sg_motionFile = file;
@@ -747,15 +927,21 @@ static BOOL beginTrack(NSString *track) {
     sg_begun++;
     // Read on every track, since the ⋯ menu switches it.
     BOOL wanted = SGRPlayerBackground() == SGRPlayerBackgroundAnimated && !videoShowing() && !SGPlayerVoice() && motionAllowed();
+    sg_walking = wanted;
+    // The next song of an album has its picture in already, which the Kit says nothing of, and it may hear of the song
+    // after this.
+    if (SGRPlayerCoverFills()) dispatch_async(dispatch_get_main_queue(), ^{ SGRPlayerMotionFollowCover(); });
     if (wanted && [track isEqualToString:sg_shown]) return YES;
-    if (!wanted || !seen(sg_motion)) {
-        clear(YES);
+    // A cover that fills the player waits for the next one's the same way.
+    BOOL coming = sg_motion.still && stillWanted() && !stillCover();
+    if ((!wanted && !coming) || !seen(sg_motion)) {
+        rest();
         return wanted;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kHandOver * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if ([track isEqualToString:sg_track] && sg_motion && ![track isEqualToString:sg_shown]) clear(YES);
+        if ([track isEqualToString:sg_track] && sg_motion && ![track isEqualToString:sg_shown]) rest();
     });
-    return YES;
+    return wanted;
 }
 
 #pragma mark - the ⋯ menu's switch (Shared/Player/SpeedPitch.h)
@@ -773,7 +959,7 @@ BOOL SGPlayerMenuAnimatedArtwork(void) {
 }
 
 void SGRPlayerMotionFollowBackground(void) {
-    clear(YES);
+    if (!sg_motion.still) clear(YES);
     [sg_follower restart];
 }
 
@@ -844,8 +1030,10 @@ void SGPlayerMenuSetAnimatedArtwork(BOOL on) {
         return beginTrack(uri);
     } found:^(NSString *uri, NSURL *file) {
         if (file) show(uri, file);
-        else clear(YES);
+        else rest();
     }];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil queue:nil
+                                                usingBlock:^(NSNotification *note) { if (SGRPlayerCoverFills()) SGRPlayerMotionFollowCover(); }];
     // The DJ speaks before the song: its clip waits.
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerVoiceDidChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) { [sg_follower restart]; }];

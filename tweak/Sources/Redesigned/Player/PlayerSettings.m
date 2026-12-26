@@ -53,10 +53,12 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
 @implementation SGRPlayerShowcase {
     SGRArtworkField *_field;
     UIView *_motion, *_visualiser;
+    UIView *_fill;   // the cover over the card's top with Full width, nil without
     UIImageView *_cover;
     SGMarqueeLabel *_title, *_artist;
     UIView *_progress, *_progressFill;
     CGFloat _position;
+    UIImage *_artwork;   // the cover shown, nil while the placeholder is
     NSString *_artworkOf;   // the last track whose cover the card asked for
 }
 
@@ -121,6 +123,21 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     _cover.layer.cornerRadius = SGRPlayerCoverRadius() > 0 ? 8 : 0;
     CGFloat scale = SGRPlayerCoverSize() / 100.0;
     _cover.transform = CGAffineTransformMakeScale(scale, scale);
+    [self reloadFill];
+}
+
+// Full width as the player has it: the cover over the card's top, under the hills, and none beside the words. A clip covers it.
+- (void)reloadFill {
+    BOOL fills = _artwork && SGRPlayerCoverFillsFor(SGShownTrackNow().uri);
+    _cover.hidden = fills;
+    if (fills && !_motion) {
+        _fill = SGRPlayerCoverPreview(_fill, _artwork);
+        [self insertSubview:_fill aboveSubview:_field];
+    } else {
+        [_fill removeFromSuperview];
+        _fill = nil;
+    }
+    [self setNeedsLayout];
 }
 
 - (void)dealloc {
@@ -159,6 +176,8 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     _cover.image = image ?: placeholder;
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     [_field setArtwork:_cover.image identity:image ? identity : @"placeholder" animated:self.window != nil];
+    _artwork = image;
+    [self reloadFill];
 }
 
 - (void)reloadTrack {
@@ -215,6 +234,7 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
         self->_visualiser = kind == SGRPlayerBackgroundVisualiser ? SGRPlayerVisualiserPreview() : nil;
         if (self->_visualiser) [self insertSubview:self->_visualiser aboveSubview:self->_field];
         self->_field.motionHeld = SGPlayerState().isPaused || self->_motion != nil || self->_visualiser != nil;
+        [self reloadFill];
     };
     self.accessibilityValue = [NSString stringWithFormat:SGL(@"%@ background"), SGL(SGRPlayerBackgroundNames()[(NSUInteger)kind])];
     if (animated && self.window) {
@@ -246,7 +266,7 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     CGRect cover = CGRectMake(kCardPadding, h - kCardPadding - kCoverSide, kCoverSide, kCoverSide);
     _cover.bounds = (CGRect){CGPointZero, cover.size};   // not its frame: it is scaled
     _cover.center = CGPointMake(CGRectGetMidX(cover), CGRectGetMidY(cover));
-    CGFloat x = CGRectGetMaxX(cover) + 12, width = w - kCardPadding - x;
+    CGFloat x = _cover.hidden ? kCardPadding : CGRectGetMaxX(cover) + 12, width = w - kCardPadding - x;
     CGFloat line = 4, titleHeight = ceil(_title.font.lineHeight), artistHeight = ceil(_artist.font.lineHeight);
     CGFloat bottom = CGRectGetMaxY(cover);
     _progress.frame = CGRectMake(x, bottom - line - 2, width, line);
@@ -255,6 +275,7 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     CGFloat textBottom = CGRectGetMinY(_progress.frame) - 10;
     _artist.frame = CGRectMake(x, textBottom - artistHeight, width, artistHeight);
     _title.frame = CGRectMake(x, CGRectGetMinY(_artist.frame) - titleHeight, width, titleHeight);
+    _fill.frame = CGRectMake(0, 0, w, CGRectGetMidY(_title.frame));   // faded out behind the words
 }
 
 @end
@@ -363,7 +384,10 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
     smooth.searchTerms = @[@"Background", @"Colors", @"Frame rate", @"Smooth", @"Battery"];
     smooth.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundColours; };
     NSArray<SGModRow *> *cover = SGRPlayerCoverRows(^{ [[(SGRPlayerPage *)weakPage showcase] reloadCover]; });
-    for (SGModRow *row in cover) row.visible = ^BOOL { return SGRPlayerStylePicked() == SGRPlayerStyleStandard; };
+    for (SGModRow *row in cover) {
+        BOOL (^fits)(void) = row.visible;
+        row.visible = ^BOOL { return SGRPlayerStylePicked() == SGRPlayerStyleStandard && (!fits || fits()); };
+    }
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGSection(nil, @[SGRPlayerBackgroundRow(^{ [(SGRPlayerPage *)weakPage backgroundPicked]; }), covered, SGMotionRow(smooth), choosePhoto, sources, lowData]),
         SGNotedSection(@"Adjust background", fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "

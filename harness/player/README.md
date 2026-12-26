@@ -77,6 +77,11 @@ come late, out of order, or not at all.
   gone, Sing's mic stays with the lines and takes its own touch, and a finger held on the player (its
   touch watcher driven in code) keeps the controls up until it lifts. The log ends with
   `immersive checks: n of 17 right -- PASS` or `FAIL`.
+- `fill` is Cover shape at Full width, with covers made up in code: where the picture stands, its fade, that no player,
+  blur or held field comes with it, and that it goes for the lyrics, an episode, a coarse or missing cover, a music video
+  and a wide player, crosses over on a skip and stays over every background. `HARNESS_CANVAS_FILE` (any mp4) adds a song
+  with a clip. The log ends with `fill checks: n of 38 right -- PASS` or `FAIL` (36 without the clip). For a picture: `still` with
+  `HARNESS_SHAPE=2`, `HARNESS_COVER=busy`, `white` or `dark`, and `HARNESS_BACKGROUND`, an index.
 - `badge` shows the hold's 2× badge on the cover by hand, holds again while it fades out and lets go.
   The log ends with `badge checks: n of 3 right -- PASS` or `FAIL`.
 

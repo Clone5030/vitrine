@@ -23,29 +23,40 @@ static const CGFloat kUnderCover = 12, kLeastHeight = 280;
 
 #pragma mark - the cover's rows
 
-static UIImage *coverPicture(BOOL square, CGSize size) {
+static UIImage *coverPicture(NSInteger shape, CGSize size) {
     return [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [[UIColor colorWithWhite:0.16 alpha:1] setFill];
         UIRectFill((CGRect){CGPointZero, size});
-        CGFloat inset = size.width * 0.18;
-        CGRect cover = CGRectMake(inset, inset, size.width - 2 * inset, size.width - 2 * inset);
-        [[UIBezierPath bezierPathWithRoundedRect:cover cornerRadius:square ? 0 : size.width * 0.14] addClip];
-        NSArray *colors = @[(id)SGColorRGB(0x6A55C8).CGColor, (id)SGColorRGB(0xEE7E5C).CGColor];
-        CGGradientRef drawn = CGGradientCreateWithColors(NULL, (__bridge CFArrayRef)colors, NULL);
+        BOOL full = shape == 2;
+        CGFloat inset = full ? 0 : size.width * 0.18;
+        CGRect cover = CGRectMake(inset, inset, size.width - 2 * inset, full ? size.height * 0.8 : size.width - 2 * inset);
+        [[UIBezierPath bezierPathWithRoundedRect:cover cornerRadius:shape == 0 ? size.width * 0.14 : 0] addClip];
+        UIColor *top = SGColorRGB(0x6A55C8), *foot = SGColorRGB(0xEE7E5C);
+        // Full width ends in the background instead of at an edge.
+        NSArray *colors = full ? @[(id)top.CGColor, (id)foot.CGColor, (id)[foot colorWithAlphaComponent:0].CGColor] : @[(id)top.CGColor, (id)foot.CGColor];
+        CGGradientRef drawn = CGGradientCreateWithColors(NULL, (__bridge CFArrayRef)colors, full ? (CGFloat[]){0, 0.6, 1} : NULL);
         CGContextDrawLinearGradient(context.CGContext, drawn, cover.origin, CGPointMake(cover.origin.x, CGRectGetMaxY(cover)), 0);
         CGGradientRelease(drawn);
     }];
 }
 
 NSArray<SGModRow *> *SGRPlayerCoverRows(void (^changed)(void)) {
-    SGModRow *shape = SGPictureRow(@"Cover shape", @[@"Rounded", @"Square"], ^NSInteger { return SGInt(SGRKeyPlayerCoverShape, 0) == 1; },
+    // An iPad's player is too wide for the third.
+    BOOL phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+    SGModRow *shape = SGPictureRow(@"Cover shape", phone ? @[@"Rounded", @"Square", @"Full width"] : @[@"Rounded", @"Square"],
+                                   ^NSInteger { return SGRPlayerCoverFills() ? 2 : SGInt(SGRKeyPlayerCoverShape, 0) == 1; },
                                    ^(NSInteger index) {
                                        SGSetInt(SGRKeyPlayerCoverShape, index);
                                        SGRPlayerCoverLookChanged();
                                        if (changed) changed();
                                    },
-                                   ^UIImage *(NSInteger index, CGSize size) { return coverPicture(index == 1, size); });
+                                   ^UIImage *(NSInteger index, CGSize size) { return coverPicture(index, size); });
     shape.pictureSize = CGSizeMake(56, 56);
+    if (phone) {
+        shape.choiceNotes = @[@"A card with rounded corners.", @"A card with square corners.",
+                              @"Fills the top of the player and fades into the background. Only for songs, on an upright iPhone."];
+        shape.searchTerms = @[@"Edge to edge", @"Full screen cover"];
+    }
     SGModRow *size = SGSliderRow(@"Cover size", nil, SGRPlayerCoverSizeLeast, 100, 5, ^double { return SGRPlayerCoverSize(); },
                                  ^(double value) {
                                      SGSetInt(SGRKeyPlayerCoverSize, lround(value));
@@ -53,6 +64,7 @@ NSArray<SGModRow *> *SGRPlayerCoverRows(void (^changed)(void)) {
                                      if (changed) changed();
                                  },
                                  ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; });
+    size.visible = ^BOOL { return !SGRPlayerCoverFills(); };
     return @[shape, size];
 }
 
@@ -199,7 +211,10 @@ static SGRCustomizePage *customizePage(BOOL popover) {
     animated.visible = ^BOOL { return backgroundUp() && SGRPlayerBackground() == SGRPlayerBackgroundAnimated; };
 
     NSArray<SGModRow *> *cover = SGRPlayerCoverRows(nil);
-    for (SGModRow *row in cover) row.visible = ^BOOL { return !sideways && coverUp(); };
+    for (SGModRow *row in cover) {
+        BOOL (^fits)(void) = row.visible;
+        row.visible = ^BOOL { return !sideways && coverUp() && (!fits || fits()); };
+    }
 
     SGRCustomizePage *page = [[SGRCustomizePage alloc] initWithTitle:@"Customize Player" intro:nil sections:@[
         SGSection(nil, @[lyricsRow()]),

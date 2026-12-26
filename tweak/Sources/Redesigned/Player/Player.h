@@ -121,13 +121,17 @@ UIImage *SGRPlayerCoverPicture(void);
 CGFloat SGRPlayerCoverScale(void);
 // The shadow of the cover as it is now, playing or paused, on the plate of a stand-in that is drawn at its own size.
 void SGRPlayerShadeCover(SGRShadowPlate *plate);
-// The cover's look: rounded (0) or square (1) corners, and its size in percent of the room the player gives it. Both
+// The cover's look: a card with rounded (0) or square (1) corners, or the whole top of the player (2, Full width,
+// PlayerMotion.x), where whatever still shows a card shows the rounded one. And its size in percent of the room the player gives it. Both
 // apply at once with SGRPlayerCoverLookChanged. The corner radius is the unscaled cover's.
 #define SGRKeyPlayerCoverShape @"spotifyglass.redesign.player.coverShape"
 #define SGRKeyPlayerCoverSize @"spotifyglass.redesign.player.coverSize"
 static const NSInteger SGRPlayerCoverSizeLeast = 70;
 NSInteger SGRPlayerCoverSize(void);
 CGFloat SGRPlayerCoverRadius(void);
+// Full width is picked, on an iPhone; and whether that is for what `uri` names: a song, a local file's too.
+BOOL SGRPlayerCoverFills(void);
+BOOL SGRPlayerCoverFillsFor(NSString *uri);
 void SGRPlayerCoverLookChanged(void);
 // The band that cover sits in -- the room the player gives its artwork, between the header row and the
 // title -- in `host`'s coordinates; CGRectNull when no cover has laid out.
@@ -335,9 +339,16 @@ void SGRPlayerMotionLyricsChanged(void);
 void SGRPlayerMotionFieldLaidOut(void);
 // A cover in the player laid out: hides it while a clip plays.
 void SGRPlayerMotionCoverLaidOut(void);
-// A clip is playing in place of the cover, which is then hidden: the lyrics' thumbnail and the open's
-// flown cover fade where they are rather than flying to or from it.
+// A clip is playing in place of the cover.
 BOOL SGRPlayerMotionShowing(void);
+// A clip or a full width cover is in the card's place, which is then hidden: the lyrics' thumbnail and the open's
+// flown cover fade where they are rather than flying to or from it.
+BOOL SGRPlayerCoverReplaced(void);
+// The cover's shape was changed, or the playing song's cover came in: shows it at full width, or the card.
+void SGRPlayerMotionFollowCover(void);
+// A view that draws `cover` as the player does at full width, its own bounds filled, for the Player page's showcase;
+// `last` is the one it got before, or nil.
+UIView *SGRPlayerCoverPreview(UIView *last, UIImage *cover);
 // Lets the playing track's clip go, and looks it up again when the background is now Animated. For the ⋯ menu's
 // switches, after they store the background.
 void SGRPlayerMotionFollowBackground(void);
