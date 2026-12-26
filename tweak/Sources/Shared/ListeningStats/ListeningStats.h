@@ -38,6 +38,9 @@ void SGListeningAskOthers(dispatch_block_t changed);
 SGPlayLog *SGListeningLog(void);
 // The song playing counts from here on, as if it began now.
 void SGListeningForgetPlay(void);
+// The mod started the song playing once more at that time, in seconds since 1970 (Redesigned/Player/PlayerReplay.m). It stays one play here, and the entry Spotify's
+// list gets for the first part is not taken for another device's. Main thread.
+void SGListeningReplayed(int64_t at);
 // Which plays of that log Vitrine DJ chose, for the DJ alone: the address, when the song was left, and the time since its start (SGDJOwnPlays).
 // Erased with it.
 SGPlayLog *SGListeningChosenLog(void);

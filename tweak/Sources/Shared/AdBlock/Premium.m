@@ -112,12 +112,15 @@ static const SGRule rules[] = {
     // By its name and values, a scan of downloads for ads: StreamingScanner on a Free account, Off on a Premium one.
     {"core-ad-detection", "download_time_hashing_mode", SGRuleEnum, NO, "Off"},
     // The Settings page and the core each choose between the old audio.crossfade prefs and the account's Playback
-    // Settings. Both are kept on the old prefs, which the Settings page and AutoMix write; with the core's flag on, the
-    // core reads the account's settings and every write misses (issue #62).
+    // Settings. All are kept on the old prefs, which the Settings page, AutoMix and the player's quality menu write; with the
+    // core's flag on, the core reads the account's settings and every write misses (issue #62). For the Wi-Fi quality the core
+    // copies the pref over once, then never reads it again (9.2.10: 0x109e59c60, 0x10ad77a4c).
     {"ios-feature-settings", "use_playback_settings_crossfade", SGRuleForce, NO, NULL},
     {"ios-feature-settings", "use_playback_settings_gapless", SGRuleForce, NO, NULL},
     {"playback-settings", "use_playback_settings_crossfade", SGRuleForce, NO, NULL},
     {"playback-settings", "use_playback_settings_gapless", SGRuleForce, NO, NULL},
+    {"playback-settings", "use_playback_settings_audio_quality", SGRuleForce, NO, NULL},
+    {"ios-settings-mediaqualitypageplugin-impl", "use_playback_settings_audio_quality", SGRuleForce, NO, NULL},
     {NULL, "enable_common_capping", SGRuleRemove, NO, NULL},
     {NULL, "enable_pns_common_capping", SGRuleRemove, NO, NULL},
     {NULL, "enable_pick_and_shuffle_common_capping", SGRuleRemove, NO, NULL},
@@ -521,8 +524,8 @@ static NSMutableArray<SGPBField *> *entryOf(SGPBSpan field) {
 
 static NSData *patchConfiguration(NSData *configuration) {
     boxRules();
-    static BOOL loggedCrossfadeFlag;
-    NSString *crossfadeFlag = nil;
+    static BOOL logged;
+    NSMutableArray<NSString *> *sent = [NSMutableArray array];   // what the server says of the settings kept on the prefs
     const uint8_t *bytes = configuration.bytes;
     NSUInteger length = configuration.length;
     // A thousand entries and more, of which a few dozen change: the others are copied as they stand.
@@ -552,8 +555,8 @@ static NSData *patchConfiguration(NSData *configuration) {
             continue;
         }
         NSString *scope = textIn(parts[1]) ?: @"", *name = textIn(parts[2]) ?: @"";
-        if (!loggedCrossfadeFlag && [scope isEqualToString:@"playback-settings"] && [name isEqualToString:@"use_playback_settings_crossfade"]) {
-            crossfadeFlag = [[NSString alloc] initWithData:[liveText subdataWithRange:shown] encoding:NSUTF8StringEncoding];
+        if (!logged && [scope isEqualToString:@"playback-settings"]) {
+            [sent addObject:[NSString stringWithFormat:@"%@ = %@", name, [[NSString alloc] initWithData:[liveText subdataWithRange:shown] encoding:NSUTF8StringEncoding]]];
         }
 
         NSMutableArray<SGPBField *> *value = nil;   // the entry taken apart, for a rule that changes it
@@ -602,9 +605,9 @@ static NSData *patchConfiguration(NSData *configuration) {
         NSData *payload = modified ? SGPBSerialize(value) : nil;
         append(out, 3, modified ? payload.bytes : field.bytes, modified ? payload.length : field.length);
     }
-    if (crossfadeFlag) {
-        loggedCrossfadeFlag = YES;
-        SGLog(@"premium: server sent playback-settings.use_playback_settings_crossfade = %@", crossfadeFlag);
+    if (sent.count) {
+        logged = YES;
+        SGLog(@"premium: server sent playback-settings: %@", [sent componentsJoinedByString:@", "]);
     }
     writeLiveConfiguration(liveText);
     for (NSNumber *index in forceRuleIndices) {

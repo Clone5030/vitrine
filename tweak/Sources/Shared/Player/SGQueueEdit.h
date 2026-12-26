@@ -28,13 +28,16 @@ NSArray<SGQueueEntry *> *SGQueueEntries(NSArray<SPTPlayerTrack *> *next);
 // when the two are not the same queue. A key alone does not tell: a list that repeats gives its songs the same uids each round.
 NSString *SGQueueKeyNow(NSArray<SGQueueEntry *> *then, NSString *key, NSArray<SGQueueEntry *> *now);
 
-@protocol SGQueueEditPlayer <NSObject>
+@protocol SGQueuePlayer <NSObject>
 // `queue` is Spotify's own, nil when it has none.
 - (void)readQueue:(void (^)(id queue, NSArray<SPTPlayerTrack *> *next))done;
 - (void)write:(NSArray<SPTPlayerTrack *> *)next in:(id)queue done:(void (^)(BOOL taken))done;
+- (void)after:(double)seconds do:(dispatch_block_t)block;
+@end
+
+@protocol SGQueueEditPlayer <SGQueuePlayer>
 // Spotify's own Add to Queue.
 - (void)add:(SPTPlayerTrack *)track done:(void (^)(BOOL taken))done;
-- (void)after:(double)seconds do:(dispatch_block_t)block;
 @end
 
 @interface SGQueueEditor : NSObject

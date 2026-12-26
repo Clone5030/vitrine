@@ -29,6 +29,7 @@
 @property (nonatomic, readonly, copy) NSSet<NSString *> *disallowTogglingShuffleReasons;
 @property (nonatomic, readonly, copy) NSSet<NSString *> *disallowTogglingRepeatContextReasons;
 @property (nonatomic, readonly, copy) NSSet<NSString *> *disallowTogglingRepeatTrackReasons;
+@property (nonatomic, readonly) BOOL disallowSkippingToNextTrack, disallowSetQueue, disallowSeeking;
 @end
 
 // Spotify's own sleep timer as the player core reports it: es_sleep_timer.proto's oneof, which the state

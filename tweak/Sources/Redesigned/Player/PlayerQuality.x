@@ -1,6 +1,8 @@
 // The streaming quality Spotify reports for the file playing, on a chip (PlayerChip.h) between the two times under the
 // progress bar, in their font and color. Set again when the player reports a state, and when the unit lays out or appears; no timer.
-// A tap opens the menu in PlayerQualityMenu.x, and the chip stays as it is until that has closed.
+// A tap opens the menu in PlayerQualityMenu.x, and the chip stays as it is until that has closed. After a pick it names the level
+// to come, "Next: High", until a song is loaded with it, and then the level Spotify reports. A level above the one playing has
+// the song playing loaded again (PlayerReplay.h); a lower one waits, as Spotify plays a file it has at a higher level.
 //
 // Tree (trees/clean/player/01.txt): DurationElementUnit's view holds the two time labels PlayerControls.x names.
 // The AI DJ's player has its own unit and shows none.
@@ -12,6 +14,7 @@
 #import "PlayerChorus.h"
 #import "PlayerChip.h"
 #import "PlayerQuality.h"
+#import "PlayerReplay.h"
 
 static char kTakenKey, kRemainingKey, kChipKey, kPinKey, kMiddleKey;
 static __weak UIView *sg_host;
@@ -21,7 +24,7 @@ static void showQuality(void);
 // A waveform and the quality's name on a chip, in a button as large as what it is touched by (SGRChipReach).
 @interface SGRQualityChip : UIButton
 - (void)show:(NSString *)name like:(UILabel *)time;
-@property (nonatomic, readonly) CGFloat chipWidth;   // of the fill alone
+- (CGFloat)widthOf:(NSString *)name like:(UILabel *)time;   // of the fill alone
 @property (nonatomic, readonly) BOOL menuUp;
 @end
 
@@ -67,12 +70,13 @@ static void showQuality(void);
     [self setNeedsLayout];
 }
 
-- (CGFloat)chipWidth {
-    return ceil(_wave.image.size.width) + SGRChipGlyphGap + ceil(_name.intrinsicContentSize.width) + 2 * SGRChipInsetX;
+- (CGFloat)widthOf:(NSString *)name like:(UILabel *)time {
+    UIImage *wave = [_name.font isEqual:time.font] ? _wave.image : SGRChipGlyph(@"waveform", time.font);
+    return ceil(wave.size.width) + SGRChipGlyphGap + ceil([name sizeWithAttributes:@{NSFontAttributeName : time.font}].width) + 2 * SGRChipInsetX;
 }
 
 - (CGSize)intrinsicContentSize {
-    return CGSizeMake(self.chipWidth + SGRChipReach.left + SGRChipReach.right,
+    return CGSizeMake([self widthOf:_name.text ?: @"" like:_name] + SGRChipReach.left + SGRChipReach.right,
                       ceil(_name.intrinsicContentSize.height) + 2 * SGRChipInsetY + SGRChipReach.top + SGRChipReach.bottom);
 }
 
@@ -124,6 +128,104 @@ NSString *SGRPlayerQualityNow(void) {
     if (![quality respondsToSelector:level] || ![quality respondsToSelector:name]) return nil;
     NSUInteger value = ((NSUInteger (*)(id, SEL))objc_msgSend)(quality, level);
     return SGRQualityName(((id (*)(id, SEL, NSUInteger))objc_msgSend)(quality, name, value));
+}
+
+static NSInteger sg_next = -1;   // the setting to come, -1 for none
+static BOOL sg_nextCellular;     // the connection it is for
+static BOOL sg_again;            // the song playing is to be loaded again for it
+static BOOL sg_replays;          // it is being loaded again
+static NSString *sg_from;        // the playback that was loaded again
+static BOOL sg_during;           // the pick came before what that brings, and is for it
+static BOOL sg_offline;          // the network went after the pick
+static NSString *sg_pickedIn;    // the playback it was picked in
+
+static id quality(NSString *key) {
+    id quality = [(id)SGPlayerState() valueForKey:@"playbackQuality"];
+    return [quality respondsToSelector:NSSelectorFromString(key)] ? [quality valueForKey:key] : nil;
+}
+
+// By playback, not by song: the same one played again is loaded again.
+static NSString *playback(void) {
+    return [(id)SGPlayerState() valueForKey:@"playbackId"];
+}
+
+static void setNext(NSInteger setting) {
+    sg_next = SGRQualitySettingName(setting) ? setting : -1;
+    if (sg_next < 0) sg_again = sg_during = NO;
+    SGRQualityWatchConnection(sg_next >= 0, sg_nextCellular);
+}
+
+void SGRQualityPicked(NSInteger setting, BOOL cellular) {
+    sg_again = sg_offline = NO;
+    sg_nextCellular = cellular;
+    sg_pickedIn = playback();
+    sg_during = sg_from && [sg_from isEqualToString:sg_pickedIn];
+    setNext(setting);
+    SGLog(@"redesign player: this song plays at level %@, from %@", quality(@"bitrateLevel"), quality(@"fileOrigin"));
+    showQuality();
+}
+
+void SGRQualityStored(NSInteger setting, BOOL cellular) {
+    if (sg_next < 0 || cellular != sg_nextCellular || setting == sg_next) return;
+    setNext(setting);
+    showQuality();
+}
+
+void SGRQualityForgetPick(void) {
+    setNext(-1);
+    showQuality();
+}
+
+void SGRQualityWaitForNext(void) { sg_offline = YES; }
+
+// Once the song plays: a paused one would start by it.
+static void loadAgain(void) {
+    SPTPlayerState *state = SGPlayerState();
+    if (!sg_again || sg_during || sg_replays || sg_offline || !state.isPlaying || state.isPaused) return;
+    sg_again = NO;
+    NSString *name = SGRPlayerQualityNow();
+    if (!name || ![playback() isEqualToString:sg_pickedIn]) return;
+    NSInteger now = 1;
+    while (SGRQualitySettingName(now) && ![SGRQualitySettingName(now) isEqualToString:name]) now++;
+    if (sg_next <= now) return;
+    NSString *blocked = SGRReplayBlocked();
+    if (blocked) {
+        SGLog(@"redesign player: the quality picked waits for the next song: %@", blocked);
+        return;
+    }
+    sg_replays = YES;
+    sg_from = sg_pickedIn;
+    SGRReplay(^(NSString *why) {
+        sg_replays = NO;
+        if (why && sg_next > 0 && SGPlayerState().isPaused) sg_again = YES;
+        if (why) {
+            sg_from = nil;
+            sg_during = NO;
+        }
+        if (why) SGLog(@"redesign player: the quality picked waits for the next song: %@", why);
+        else SGLog(@"redesign player: the song is loaded again");
+        loadAgain();   // picked meanwhile
+    });
+}
+
+void SGRQualityTakenUp(NSInteger setting) {
+    if (setting != sg_next) return;   // another was picked since
+    sg_again = setting > 0;
+    loadAgain();
+}
+
+// The level of a song is known a moment after it starts.
+static void dropNext(void) {
+    NSString *now = sg_next >= 0 ? playback() : nil;
+    if (!now || [now isEqualToString:sg_pickedIn] || !SGRPlayerQualityNow()) return;
+    if (sg_during) {
+        sg_during = NO;
+        sg_pickedIn = now;
+        if ([SGRPlayerQualityNow() isEqualToString:SGRQualitySettingName(sg_next)]) setNext(-1);
+        return;
+    }
+    SGLog(@"redesign player: after a pick of %ld it plays at %.1f s, at level %@, wanted %@, from %@", (long)sg_next, SGPlayerState().position, quality(@"bitrateLevel"), quality(@"targetBitrateLevel"), quality(@"fileOrigin"));
+    setNext(-1);
 }
 
 // Logs who gets a touch on the chip or near it, for a report that no menu came. Takes none and fails at once.
@@ -187,14 +289,19 @@ static void showQuality(void) {
         pin.active = YES;
         objc_setAssociatedObject(chip, &kPinKey, pin, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    [chip show:SGL(name) like:taken];
     // Only where it fits with room to spare: nothing moves to make way. From the widths, as the times' own frames are
     // not final here either; the row is 24 points in from both edges (the tree).
-    CGFloat side = (CGRectGetWidth(host.bounds) - chip.chipWidth) / 2 - 24 - 8;
-    chip.hidden = MAX(taken.intrinsicContentSize.width, remaining.intrinsicContentSize.width) > side;
-    // The button to the next chorus stands beside it, the two centered together.
+    CGFloat time = MAX(taken.intrinsicContentSize.width, remaining.intrinsicContentSize.width);
+    BOOL (^fits)(CGFloat) = ^BOOL(CGFloat width) { return time <= (CGRectGetWidth(host.bounds) - width) / 2 - 24 - 8; };
+    NSString *text = SGL(name), *next = sg_next < 0 ? nil : [NSString stringWithFormat:SGL(@"Next: %@"), SGL(SGRQualitySettingName(sg_next))];
+    CGFloat width = [chip widthOf:text like:taken], longer = next ? [chip widthOf:next like:taken] : 0;
+    // The button to the next chorus stands beside it, the two centered together. It keeps its place when only the longer text has none.
+    BOOL usesNext = next && fits(longer) && (SGRChorusFitsBeside(host, taken, remaining, longer) || !SGRChorusFitsBeside(host, taken, remaining, width));
+    if (usesNext) width = longer;
+    chip.hidden = !fits(width);
+    [chip show:usesNext ? next : text like:taken];
     NSLayoutConstraint *middle = objc_getAssociatedObject(host, &kMiddleKey);
-    middle.constant = SGRChorusPlaceBetween(host, taken, remaining, chip.hidden ? 0 : chip.chipWidth);
+    middle.constant = SGRChorusPlaceBetween(host, taken, remaining, chip.hidden ? 0 : width);
 }
 
 @interface SGRPlayerQualityWatcher : NSObject <SGPlayerStateObserver>
@@ -205,6 +312,8 @@ static void showQuality(void) {
 }
 // Every report, not only changes: the level can move within a song.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
+    dropNext();
+    loadAgain();
     showQuality();
 }
 @end

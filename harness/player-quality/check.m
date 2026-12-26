@@ -1,10 +1,12 @@
 // Checks the redesigned player's streaming quality chip and its menu without Spotify (PlayerQuality.x, PlayerQualityMenu.x): the
-// names, which levels are offered, that a pick stores the one setting of the connection in use, when none are offered, and that
+// names, which levels are offered, that a pick stores the one setting of the connection in use, what the chip says from a pick to
+// the next song, when a pick has the song playing loaded again (that itself is harness/replay's), when no levels are offered, and that
 // a touch on the chip is its own and not the bar's, the next chorus's or the play button's. The settings, the connection and
 // Data Saver are played by this file. Exits non-zero on the first wrong answer.
 #import <objc/message.h>
 #import <Network/Network.h>
 #import "Redesigned/Player/PlayerQuality.h"
+#import "Redesigned/Player/PlayerReplay.h"
 #import "Redesigned/Player/PlayerChip.h"
 #import "Redesigned/Player/PlayerChorus.h"
 #import "Shared/Player/PlayerState.h"
@@ -25,18 +27,27 @@
 @end
 
 @interface FakeQuality : NSObject
-@property (nonatomic) NSUInteger bitrateLevel;
+@property (nonatomic) NSUInteger bitrateLevel, targetBitrateLevel, fileOrigin;
 @end
 @implementation FakeQuality
 - (NSString *)bitrateLevelToString:(NSUInteger)level { return @[@"unknown_bitrate_level", @"low", @"normal", @"high", @"very_high"][level]; }
 @end
 @interface FakeState : NSObject
 @property (nonatomic) FakeQuality *playbackQuality;
+@property (nonatomic, copy) NSString *playbackId;
+@property (nonatomic) BOOL isPlaying, isPaused;
+@property (nonatomic) double position;
 @end
 @implementation FakeState
 @end
 
-// Spotify's, as the two files hook them.
+// Spotify's, as the files hook them. FakePreferences stands in for the preferences object.
+@interface _TtC31Preferences_CorePreferencesImpl28SPTPreferencesImplementation (Harness)
+@end
+@implementation _TtC31Preferences_CorePreferencesImpl28SPTPreferencesImplementation
+- (void)setAudioPlayBitrate:(NSInteger)level {}
+- (void)setAudioPlayBitrateNonMetered:(NSInteger)level {}
+@end
 @interface SPTDataSaverController : NSObject
 @property (nonatomic) BOOL dataSaverIsActive;
 @end
@@ -56,7 +67,17 @@
 static FakePreferences *sg_preferences;
 static FakeState *sg_state;
 static NSString *sg_account = @"0", *sg_opened;
-static BOOL sg_cellular, sg_elsewhere, sg_ahead;
+static BOOL sg_cellular, sg_elsewhere, sg_ahead, sg_offline;
+static NSString *sg_blocked, *sg_refusal;
+static NSUInteger sg_replays;
+NSString *SGRReplayBlocked(void) { return sg_blocked; }
+static BOOL sg_slow;
+static void (^sg_done)(NSString *why);
+void SGRReplay(void (^done)(NSString *why)) {
+    sg_replays++;
+    if (sg_slow) sg_done = done;
+    else done(sg_refusal);
+}
 
 SPTPreferences *SGSpotifyPreferences(void) { return (id)sg_preferences; }
 dispatch_queue_t SGSpotifyPreferencesQueue(void) {
@@ -67,10 +88,12 @@ dispatch_queue_t SGSpotifyPreferencesQueue(void) {
 }
 bool nw_path_uses_interface_type(nw_path_t path, nw_interface_type_t type) { return type == nw_interface_type_cellular && sg_cellular; }
 NSString *SGAccountAttribute(NSString *key) { return [key isEqualToString:@"audio-quality"] ? sg_account : nil; }
+nw_path_status_t nw_path_get_status(nw_path_t path) { return sg_offline ? nw_path_status_unsatisfied : nw_path_status_satisfied; }
 BOOL SGRPlayerPlaysElsewhere(void) { return sg_elsewhere; }
 BOOL SGOpenSpotifyURI(NSURL *uri) { sg_opened = uri.absoluteString; return YES; }
 SPTPlayerState *SGPlayerState(void) { return (SPTPlayerState *)sg_state; }
-void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
+static id<SGPlayerStateObserver> sg_observer;
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { sg_observer = observer; }
 BOOL SGHidden(NSString *key) { return [key isEqualToString:SGRKeyPlayerQuality]; }
 NSString *SGL(NSString *text) { return text; }
 void SGLogRemember(NSString *line) {}
@@ -122,6 +145,7 @@ static NSString *ticked(UIMenu *menu) {
 static void pick(UIMenu *menu, NSUInteger row) {
     [(UIAction *)menu.children[row] performWithSender:nil target:nil];
     dispatch_sync(SGSpotifyPreferencesQueue(), ^{});
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];   // back on main
 }
 
 static void stored(NSInteger cellular, NSInteger wifi) {
@@ -273,10 +297,241 @@ static void checkTouches(void) {
     CHECK(chip.hidden && SGRChipAt(times, [times convertPoint:CGPointMake(left, 125) fromView:stack]) != chip);
 }
 
+static UIButton *sg_chip;
+static id sg_unit;
+static void report(NSString *playback, NSUInteger level) {
+    if (!sg_state.isPaused) sg_state.isPlaying = YES;
+    sg_state.playbackId = playback;
+    sg_state.playbackQuality.bitrateLevel = level;
+    [sg_observer playerStateDidReport:(SPTPlayerState *)sg_state];
+}
+
+// What the chip says after a pick. The song playing keeps its level, so the one to come is named until another song's is known.
+static void checkPicks(void) {
+    sg_state = [FakeState new];
+    sg_state.playbackQuality = [FakeQuality new];
+    _TtC20NowPlaying_ModesImpl19DurationElementUnit *unit = [_TtC20NowPlaying_ModesImpl19DurationElementUnit new];
+    unit.view = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 386, 39)];
+    UIView *row = [[UIView alloc] initWithFrame:CGRectMake(24, 26, 338, 13)];
+    for (NSString *name in @[@"now-playing-time-take-label-internal", @"now-playing-time-remaning-label-internal"]) {
+        UILabel *time = [UILabel new];
+        time.font = [UIFont systemFontOfSize:11];
+        time.text = @"0:21";
+        time.accessibilityIdentifier = name;
+        [row addSubview:time];
+    }
+    [unit.view addSubview:row];
+    sg_ahead = sg_cellular = sg_elsewhere = NO;
+    dispatch_sync(SGSpotifyPreferencesQueue(), ^{});
+    dispatch_async(SGSpotifyPreferencesQueue(), ^{ sg_preferences.audioPlayBitrateNonMetered = 0; });
+    report(@"a", 2);
+    [unit viewDidLayoutSubviews];
+    UIButton *chip = (UIButton *)unit.view.subviews.lastObject;
+    sg_chip = chip;
+    sg_unit = unit;
+    CHECK([chip.accessibilityValue isEqual:@"Normal"] && !chip.hidden);
+    CHECK([offered()[0].title containsString:@"Higher starts right away"]);
+    sg_blocked = @"a Jam";
+    CHECK([offered()[0].title containsString:@"Applies from the next song, unless"]);
+    sg_blocked = nil;
+    pick(offered()[0], 0);   // the one stored
+    CHECK([chip.accessibilityValue isEqual:@"Normal"]);
+    pick(offered()[0], 3);
+    CHECK([chip.accessibilityValue isEqual:@"Next: High"] && !chip.hidden);
+    report(@"a", 2);   // paused, sought: the same playback
+    CHECK([chip.accessibilityValue isEqual:@"Next: High"]);
+    pick(offered()[0], 1);
+    CHECK([chip.accessibilityValue isEqual:@"Next: Low"]);
+    pick(offered()[0], 0);
+    CHECK([chip.accessibilityValue isEqual:@"Next: Automatic"]);
+    pick(offered()[0], 3);
+    // The next song: nothing until its level is known, then its own, whatever was picked.
+    report(@"b", 0);
+    CHECK(chip.hidden);
+    report(@"b", 3);
+    CHECK([chip.accessibilityValue isEqual:@"High"] && !chip.hidden);
+    pick(offered()[0], 1);
+    report(@"c", 3);   // saved on the phone at High
+    CHECK([chip.accessibilityValue isEqual:@"High"]);
+    // The same song again is another playback.
+    pick(offered()[0], 2);
+    CHECK([chip.accessibilityValue isEqual:@"Next: Normal"]);
+    report(@"d", 2);
+    CHECK([chip.accessibilityValue isEqual:@"Normal"]);
+    // No room for the longer text: the level playing stays.
+    unit.view.frame = CGRectMake(0, 0, 196, 39);
+    [unit viewDidLayoutSubviews];
+    CHECK([chip.accessibilityValue isEqual:@"Normal"] && !chip.hidden);
+    pick(offered()[0], 3);
+    CHECK([chip.accessibilityValue isEqual:@"Normal"] && !chip.hidden);
+    report(@"e", 3);
+    unit.view.frame = CGRectMake(0, 0, 386, 39);
+    [unit viewDidLayoutSubviews];
+    // The button to the next chorus keeps its place: in a row with room for the short text and the button, the longer one gives way.
+    report(@"f", 2);
+    sg_blocked = @"a Jam";
+    dispatch_async(SGSpotifyPreferencesQueue(), ^{ sg_preferences.audioPlayBitrateNonMetered = 0; });
+    pick(offered()[0], 3);
+    CHECK([chip.accessibilityValue isEqual:@"Next: High"]);
+    sg_ahead = YES;
+    CGFloat narrow = 0, none = 0;
+    for (CGFloat width = 386; width > 150; width -= 2) {
+        unit.view.frame = CGRectMake(0, 0, width, 39);
+        [unit viewDidLayoutSubviews];
+        SGRChorusButton *chorus = nil;
+        for (UIView *view in unit.view.subviews) if ([view isKindOfClass:SGRChorusButton.class]) chorus = (SGRChorusButton *)view;
+        CHECK(chorus && !chip.hidden);
+        BOOL longer = [chip.accessibilityValue isEqual:@"Next: High"];
+        if (!longer && chorus.fits) narrow = width;
+        if (longer && !chorus.fits) { none = width; break; }
+    }
+    CHECK(narrow > 0 && none > 0 && none < narrow);
+    sg_ahead = NO;
+    unit.view.frame = CGRectMake(0, 0, 386, 39);
+    [unit viewDidLayoutSubviews];
+    // Changed on Spotify's page, and for the other connection.
+    SGRQualityStored(1, NO);
+    CHECK([chip.accessibilityValue isEqual:@"Next: Low"]);
+    SGRQualityStored(3, YES);
+    CHECK([chip.accessibilityValue isEqual:@"Next: Low"]);
+    SGRQualityForgetPick();
+    CHECK([chip.accessibilityValue isEqual:@"Normal"]);
+    SGRQualityStored(3, NO);   // nothing picked here: the chip shows what plays
+    CHECK([chip.accessibilityValue isEqual:@"Normal"]);
+    sg_blocked = nil;
+}
+
+static void starts(NSInteger stored, NSUInteger playing, NSUInteger row, NSUInteger replays) {
+    static NSUInteger songs;
+    dispatch_async(SGSpotifyPreferencesQueue(), ^{ sg_preferences.audioPlayBitrateNonMetered = stored; });
+    report([NSString stringWithFormat:@"r%lu", (unsigned long)++songs], playing);
+    SGRQualityForgetPick();
+    sg_replays = 0;
+    pick(offered()[0], row);
+    CHECK(sg_replays == replays);
+    report(sg_state.playbackId, playing);
+    CHECK(sg_replays == replays);   // once for a pick
+}
+
+// Only a level above the one playing has the song loaded again.
+static void checkReplays(void) {
+    starts(1, 1, 3, 1);
+    starts(1, 1, 2, 1);
+    starts(3, 3, 1, 0);
+    starts(2, 3, 3, 0);   // High is what plays
+    starts(1, 1, 0, 0);   // Automatic
+    starts(1, 0, 3, 0);   // the level is not known
+    sg_blocked = @"a Jam";
+    starts(1, 1, 3, 0);
+    sg_blocked = nil;
+    sg_offline = YES;
+    starts(1, 1, 3, 0);
+    sg_offline = NO;
+    sg_refusal = @"refused";
+    starts(1, 1, 3, 1);
+    sg_refusal = nil;
+    // Paused: once it goes on, unless something came between.
+    sg_state.isPaused = YES;
+    starts(1, 1, 3, 0);
+    sg_state.isPaused = NO;
+    report(sg_state.playbackId, 1);
+    CHECK(sg_replays == 1);
+    sg_state.isPaused = YES;
+    starts(1, 1, 3, 0);
+    sg_state.isPaused = NO;
+    report(@"another", 1);
+    CHECK(sg_replays == 0);
+    sg_state.isPaused = YES;
+    starts(1, 1, 3, 0);
+    SGRQualityStored(1, NO);
+    sg_state.isPaused = NO;
+    report(sg_state.playbackId, 1);
+    CHECK(sg_replays == 0);
+    // The network went while it was paused.
+    sg_state.isPaused = YES;
+    starts(1, 1, 3, 0);
+    SGRQualityWaitForNext();
+    sg_state.isPaused = NO;
+    report(sg_state.playbackId, 1);
+    CHECK(sg_replays == 0 && sg_chip && [sg_chip.accessibilityValue isEqual:@"Next: High"]);
+    // Another pick while the song is loaded again waits for that, and is then taken from the level it brought.
+    sg_slow = YES;
+    starts(1, 1, 2, 1);
+    pick(offered()[0], 3);
+    CHECK(sg_replays == 1);
+    sg_done(nil);
+    CHECK(sg_replays == 1);
+    report(@"loaded again", 0);
+    CHECK(sg_replays == 1);
+    report(@"loaded again", 2);
+    CHECK(sg_replays == 2 && [sg_chip.accessibilityValue isEqual:@"Next: High"]);
+    sg_done(nil);
+    report(@"and again", 3);
+    CHECK(sg_replays == 2 && [sg_chip.accessibilityValue isEqual:@"High"]);
+    starts(1, 1, 2, 1);
+    pick(offered()[0], 3);
+    sg_done(@"refused");
+    CHECK(sg_replays == 2);
+    sg_done(@"refused");
+    CHECK(sg_replays == 2);
+    // It came back at the second level already.
+    starts(1, 1, 2, 1);
+    pick(offered()[0], 3);
+    sg_done(nil);
+    report(@"at the second", 3);
+    CHECK(sg_replays == 1 && [sg_chip.accessibilityValue isEqual:@"High"]);
+    // The second pick comes once the song is loaded and before the skip is answered.
+    starts(1, 1, 2, 1);
+    report(@"before the answer", 2);
+    pick(offered()[0], 3);
+    CHECK(sg_replays == 1);
+    sg_done(nil);
+    CHECK(sg_replays == 2);
+    sg_done(nil);
+    report(@"answered", 3);
+    CHECK([sg_chip.accessibilityValue isEqual:@"High"]);
+    // The song is loaded before the second pick is stored.
+    starts(1, 1, 2, 1);
+    SGRQualityPicked(3, NO);
+    sg_done(nil);
+    report(@"before the store", 2);
+    CHECK(sg_replays == 1 && [sg_chip.accessibilityValue isEqual:@"Next: High"]);
+    SGRQualityTakenUp(3);
+    CHECK(sg_replays == 2);
+    sg_done(nil);
+    // The network went between the pick and its store.
+    starts(1, 1, 0, 0);
+    SGRQualityPicked(3, NO);
+    SGRQualityWaitForNext();
+    SGRQualityTakenUp(3);
+    CHECK(sg_replays == 0);
+    // Paused meanwhile: again once it goes on.
+    starts(1, 1, 3, 1);
+    sg_state.isPaused = YES;
+    sg_done(@"paused");
+    CHECK(sg_replays == 1);
+    sg_state.isPaused = NO;
+    report(sg_state.playbackId, 1);
+    CHECK(sg_replays == 2);
+    sg_done(nil);
+    sg_slow = NO;
+    // Two picks whose stores come late: only the last counts.
+    starts(1, 1, 0, 0);
+    SGRQualityPicked(2, NO);
+    SGRQualityPicked(3, NO);
+    SGRQualityTakenUp(2);
+    CHECK(sg_replays == 0);
+    SGRQualityTakenUp(3);
+    CHECK(sg_replays == 1);
+    SGRQualityForgetPick();
+}
+
 int main(void) {
     @autoreleasepool {
         checkNames();
         checkMenu();
+        checkPicks();
+        checkReplays();
         checkTouches();
     }
     printf("player quality: ok\n");

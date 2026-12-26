@@ -79,6 +79,13 @@ static BOOL isMusic(NSString *uri) {
     _since = 0;
 }
 
+static void leftAt(int64_t at) {
+    [SGListeningLog() withOthers:^BOOL(SGOtherPlays *others) {
+        [others leftAt:at];
+        return NO;
+    } then:nil];
+}
+
 // Another song takes over now, or Spotify exits. Spotify's list will have this song at this moment. A play that ended now
 // is known by its end; for one that did not count here, or was paused last, the moment is kept. Not for a song that only
 // played on another device: that one is the list's to tell of, however little of it was seen here.
@@ -86,10 +93,7 @@ static BOOL isMusic(NSString *uri) {
     int64_t now = (int64_t)time(NULL);
     BOOL counts = _play && _play.title.length && _play.artist.length && SGPlayCounts(_listened, _duration) && SGEnabled(SGKeyListeningStats);
     if (_play && SGListeningCountsOthers() && (!counts || now > _play.end + 1) && _here) {
-        [SGListeningLog() withOthers:^BOOL(SGOtherPlays *others) {
-            [others leftAt:now];
-            return NO;
-        } then:nil];
+        leftAt(now);
     }
     if (counts) {
         _play.ms = (int64_t)(_listened * 1000);
@@ -162,6 +166,10 @@ static SGPlayRecorder *sg_recorder;
 
 void SGListeningForgetPlay(void) {
     [sg_recorder forget];
+}
+
+void SGListeningReplayed(int64_t at) {
+    if (SGEnabled(SGKeyListeningStats) && SGListeningCountsOthers()) leftAt(at);
 }
 
 %ctor {

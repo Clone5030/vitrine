@@ -39,14 +39,17 @@ static const NSUInteger kAskedAtOnce = 50;
 - (id)skipToPreviousTrackWithOptions:(id)options track:(SPTPlayerTrack *)track;
 @end
 
-BOOL SGRPlayerQueueFits(void) {
-    if (!SGEnabled(SGRKeyPlayerQueue) || SGPlayerVoice()) return NO;
+NSString *SGRPlayerQueueTaken(void) {
     SPTPlayerState *state = SGPlayerState();
     NSString *context = SGURIString(state.contextURI), *jam = state.options.modes[@"jam"];
-    if (!state.track || [context hasPrefix:@"spotify:internal:"] || [context isEqualToString:SGDJPlaylistURI]) return NO;
+    if (SGPlayerVoice() || [context hasPrefix:@"spotify:internal:"] || [context isEqualToString:SGDJPlaylistURI]) return @"the DJ plays";
     // Spotify's DJ under another address, as DJQueueState.inc's isDJSession tells it.
-    if ([context hasPrefix:@"spotify:playlist:"] && state.track.metadata[@"segment"]) return NO;
-    if (jam && ![jam isEqualToString:@"off"]) return NO;
+    if ([context hasPrefix:@"spotify:playlist:"] && state.track.metadata[@"segment"]) return @"the DJ plays";
+    return jam && ![jam isEqualToString:@"off"] ? @"in a Jam" : nil;
+}
+
+BOOL SGRPlayerQueueFits(void) {
+    if (!SGEnabled(SGRKeyPlayerQueue) || !SGPlayerState().track || SGRPlayerQueueTaken()) return NO;
     static BOOL has;
     static dispatch_once_t once;
     dispatch_once(&once, ^{

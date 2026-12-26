@@ -46,3 +46,5 @@ extern const CGFloat SGRChorusSoftEdge;   // how far a stretch fades in and out 
 // PlayerChorusBar.x: puts the button between the two times of Spotify's duration unit, beside a text of the width
 // `beside` that is centered there (0 for none), and answers how far that text moves over for it.
 CGFloat SGRChorusPlaceBetween(UIView *unit, UILabel *taken, UILabel *remaining, CGFloat beside);
+// Whether it has room beside such a text; YES while no chorus is ahead.
+BOOL SGRChorusFitsBeside(UIView *unit, UILabel *taken, UILabel *remaining, CGFloat beside);

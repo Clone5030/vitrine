@@ -35,6 +35,18 @@ static inline NSArray<NSNumber *> *SGRQualityChoices(NSString *account, NSIntege
 }
 
 UIMenu *SGRQualityMenu(void);
+// Another level was picked for the connection in use: until it plays, the chip says what comes next. All on the main thread.
+void SGRQualityPicked(NSInteger setting, BOOL cellular);
+// Spotify holds the pick now. A level above the one playing starts at once, or when a paused song goes on (PlayerReplay.h).
+void SGRQualityTakenUp(NSInteger setting);
+// The setting was changed elsewhere, on Spotify's page.
+void SGRQualityStored(NSInteger setting, BOOL cellular);
+// The pick was for a connection that is no longer the one in use.
+void SGRQualityForgetPick(void);
+// No network: the song could not be loaded again, so the pick waits for the next one.
+void SGRQualityWaitForNext(void);
+// Watches for that while a pick waits (PlayerQualityMenu.x).
+void SGRQualityWatchConnection(BOOL on, BOOL cellular);
 // What it holds, answered on the main thread: the levels for the connection in use, and Spotify's page. Only the page, and why,
 // while Data Saver holds the level or Spotify plays on another device.
 void SGRQualityOffer(void (^answer)(NSArray<UIMenuElement *> *sections));

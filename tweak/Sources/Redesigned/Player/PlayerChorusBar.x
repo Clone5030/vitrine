@@ -66,6 +66,18 @@ void SGRChipTakesTouches(UIView *unit, UIControl *chip) {
     if (!hands) SGLog(@"redesign player: %@ cannot hand the chips their touches", NSStringFromClass(object_getClass(stack)));
 }
 
+static BOOL hasRoom(UIView *unit, UILabel *taken, UILabel *remaining, CGFloat width) {
+    CGFloat time = MAX(taken.intrinsicContentSize.width, remaining.intrinsicContentSize.width);
+    return width <= unit.bounds.size.width - 2 * (kRowInset + time + kFree);
+}
+
+BOOL SGRChorusFitsBeside(UIView *unit, UILabel *taken, UILabel *remaining, CGFloat beside) {
+    if (!SGRChorusAhead()) return YES;
+    SGRChorusButton *button = objc_getAssociatedObject(unit, &kButtonKey);
+    if (!button) return SGRChorusPlaceBetween(unit, taken, remaining, beside) != 0;
+    return hasRoom(unit, taken, remaining, beside + SGRChipApart + button.intrinsicContentSize.width);
+}
+
 CGFloat SGRChorusPlaceBetween(UIView *unit, UILabel *taken, UILabel *remaining, CGFloat beside) {
     objc_setAssociatedObject(unit, &kBesideKey, @(beside), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGRChorusButton *button = objc_getAssociatedObject(unit, &kButtonKey);
@@ -91,8 +103,7 @@ CGFloat SGRChorusPlaceBetween(UIView *unit, UILabel *taken, UILabel *remaining, 
     }
     [button takeLook:taken];
     CGFloat own = button.intrinsicContentSize.width, both = beside > 0 ? beside + SGRChipApart + own : own;
-    CGFloat time = MAX(taken.intrinsicContentSize.width, remaining.intrinsicContentSize.width);
-    button.fits = both <= unit.bounds.size.width - 2 * (kRowInset + time + kFree);
+    button.fits = hasRoom(unit, taken, remaining, both);
     BOOL shares = beside > 0 && button.fits && SGRChorusAhead();
     // Up to the middle between the two while they stand together: it is always the one on the right.
     button.reach = UIEdgeInsetsMake(6, beside > 0 ? SGRChipApart / 2 : 12, 8, 12);
