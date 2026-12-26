@@ -46,6 +46,15 @@ BOOL SGAutoMixAccountAllows(void);
 
 // What Spotify's product state says of the account under a key, as its own pages read it; nil before it is known.
 NSString *SGAccountAttribute(NSString *key);
+// Spotify's product state, nil before the account is known. A write changes its own value at once, tells the observers and the
+// player's core, and then sends the change to the account; `completion` gets 0 for an answer from 200 to 299.
+@interface SPTCoreProductState : NSObject
+- (NSString *)stringForKey:(NSString *)key;
+- (void)writeStringToBackend:(NSString *)value forKey:(NSString *)key completion:(void (^)(NSInteger error))completion on:(dispatch_queue_t)queue;
+- (void)addObserver:(id)observer on:(dispatch_queue_t)queue;   // held weakly
+- (void)removeObserver:(id)observer;
+@end
+SPTCoreProductState *SGProductState(void);
 
 UIViewController *SGAutoMixSettingsPage(void);
 NSString *SGAutoMixSummary(void);   // On or Off, beside the root page's row

@@ -7,10 +7,6 @@
 #import "Shared/SpotifyPrefs/SpotifyPrefs.h"
 #import "AutoMix.h"
 
-@interface SPTCoreProductState : NSObject
-- (NSString *)stringForKey:(NSString *)key;
-@end
-
 static __weak SPTCoreProductState *sg_productState;
 
 // Made once per session, as the account is known. Its argument is the core's C++ object, not an Objective-C one.
@@ -21,6 +17,8 @@ static __weak SPTCoreProductState *sg_productState;
     return made;
 }
 %end
+
+SPTCoreProductState *SGProductState(void) { return sg_productState; }
 
 NSString *SGAccountAttribute(NSString *key) { return [sg_productState stringForKey:key]; }
 

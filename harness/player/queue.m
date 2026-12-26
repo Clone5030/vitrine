@@ -4,6 +4,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/AutoMix/AutoMix.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SpotifyMetadata/SGExtendedMetadata.h"
 #import "Player.h"
@@ -170,6 +171,44 @@ void SGSpotifyMetadata(NSData *body, void (^done)(NSData *, NSInteger, NSError *
 }
 - (void)stopLoading {}
 @end
+
+// Spotify's product state: a write changes its own value at once and tells the observers, and the account's answer comes later.
+@implementation SPTCoreProductState {
+    @public
+    NSMutableDictionary<NSString *, NSString *> *_values;
+    NSHashTable *_observers;
+    NSMutableArray<NSString *> *_written;
+    NSUInteger _left;      // observers that said goodbye
+    BOOL _deaf;            // a write changes nothing
+    BOOL _slow;            // the account has not answered yet: _said is to be called
+    void (^_said)(NSInteger error);
+}
+- (instancetype)init {
+    if (!(self = [super init])) return nil;
+    _values = [NSMutableDictionary dictionary];
+    _observers = [NSHashTable weakObjectsHashTable];
+    _written = [NSMutableArray array];
+    return self;
+}
+- (NSString *)stringForKey:(NSString *)key { return _values[key]; }
+- (void)addObserver:(id)observer on:(dispatch_queue_t)queue { [_observers addObject:observer]; }
+- (void)removeObserver:(id)observer { _left++; [_observers removeObject:observer]; }
+- (void)set:(NSString *)value for:(NSString *)key {
+    _values[key] = value;
+    for (id observer in _observers.allObjects)
+        dispatch_async(dispatch_get_main_queue(), ^{ [observer performSelector:@selector(productState:stateDidChange:) withObject:self withObject:@{}]; });
+}
+- (void)productState:(id)state stateDidChange:(id)change {}
+- (void)writeStringToBackend:(NSString *)value forKey:(NSString *)key completion:(void (^)(NSInteger))completion on:(dispatch_queue_t)queue {
+    [_written addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
+    if (!_deaf) [self set:value for:key];
+    if (_slow) _said = [completion copy];
+    else dispatch_async(queue, ^{ completion(0); });
+}
+@end
+static SPTCoreProductState *sg_account;
+SPTCoreProductState *SGProductState(void) { return sg_account; }
+NSString *SGAccountAttribute(NSString *key) { return [sg_account stringForKey:key]; }
 
 static NSUInteger sg_right, sg_all;
 static void check(BOOL ok, NSString *what) {
@@ -586,6 +625,151 @@ void SGRHarnessRunPodcast(UIWindow *window, UIView *list, UIView *title) {
     });
     then(1, ^{
         same(@"and an episode after the song");
+        NSLog(@"[harness] queue checks: %lu of %lu right -- %@", (unsigned long)sg_right, (unsigned long)sg_all, sg_right == sg_all ? @"PASS" : @"FAIL");
+    });
+}
+
+// The list keeps a header it no longer needs as a hidden subview.
+static BOOL seen(UIView *view) {
+    for (UIView *at = view; at; at = at.superview) if (at.hidden || at.alpha < 0.01) return NO;
+    return YES;
+}
+static UISwitch *autoplaySwitch(UIWindow *window) {
+    return (UISwitch *)SGFirstView(listIn(window), ^BOOL(UIView *view) { return [view isKindOfClass:UISwitch.class] && [view.accessibilityLabel isEqualToString:@"Autoplay"] && seen(view); });
+}
+static BOOL autoplayHeading(UIWindow *window) {
+    return SGFirstView(listIn(window), ^BOOL(UIView *view) { return [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqualToString:@"Autoplay"] && seen(view); }) != nil;
+}
+
+// The switch at the end of the Autoplay heading, over a made-up product state. HARNESS_AUTOPLAY=on, off, empty (off, with nothing to
+// come) or full (off, with its songs still there) leaves that for a picture, in place of the checks.
+void SGRHarnessRunAutoplay(UIWindow *window) {
+    [NSURLProtocol registerClass:SGRHarnessCovers.class];
+    sg_player = [SGRHarnessQueuePlayer new];
+    sg_account = [SPTCoreProductState new];
+    NSArray *album = @[track(@"Low Tide", @"The Lanterns", @"context", 10), track(@"Night Ferry", @"The Lanterns", @"context", 12)];
+    NSArray *like = @[track(@"Like It", @"Tall Pines", @"autoplay", 30), track(@"Like It Too", @"Tall Pines", @"autoplay", 31)];
+    SPTPlayerQueueImplementation *queue = [SPTPlayerQueueImplementation new];
+    queue.track = track(@"Paper Boats", @"The Lanterns", @"context", 1);
+    queue.prevTracks = @[];
+    queue.nextTracks = [album arrayByAddingObjectsFromArray:like];
+    sg_player.held = queue;
+    NSString *picture = getenv("HARNESS_AUTOPLAY") ? @(getenv("HARNESS_AUTOPLAY")) : nil;
+    if (picture) {
+        if (![picture isEqualToString:@"on"]) sg_account->_values[@"autoplay"] = @"0";
+        if ([picture isEqualToString:@"off"]) queue.nextTracks = album;
+        if ([picture isEqualToString:@"empty"]) queue.nextTracks = @[];
+    }
+    __block double at = 2;
+    void (^then)(double, dispatch_block_t) = ^(double wait, dispatch_block_t block) {
+        at += wait;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(at * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
+    };
+    __block __weak UISwitch *kept;
+    // Beside the switch, where its heading is taller.
+    void (^flip)(void) = ^{ UIView *end = autoplaySwitch(window); SGHarnessTap(window, [end convertPoint:CGPointMake(CGRectGetMidX(end.bounds), -6) toView:nil]); };
+    void (^opened)(void) = ^{ tapIdentifier(window, @"QueueButtonNowPlaying"); };
+    then(0, ^{
+        [SGPlayerState().track setValue:@"uid1" forKey:@"UID"];
+        opened();
+    });
+    if (picture) return;
+    then(1.5, ^{
+        UISwitch *end = autoplaySwitch(window);
+        check(end.on && !sg_account->_written.count, @"on where the account says nothing of it, and nothing is written");
+        check(end.superview.bounds.size.height >= 42 && end.superview.bounds.size.width >= 44, @"the height of its heading for a finger");
+        CGFloat edge = CGRectGetMaxX([end convertRect:end.bounds toView:nil]);
+        check(edge < window.bounds.size.width - 8, [NSString stringWithFormat:@"%.0f from the edge", window.bounds.size.width - edge]);
+        kept = end;
+        flip();
+    });
+    then(1, ^{
+        check([sg_account->_written isEqualToArray:@[@"autoplay=0"]], @"a tap writes it off, once");
+        check(kept && !kept.on && autoplaySwitch(window) == kept, @"the same switch is off");
+        check(rowNamed(window, @"Like It") && rowNamed(window, @"Like It Too"), @"songs Spotify still has are still shown");
+        check(!sg_notice, @"with no word when it went well");
+        queue.nextTracks = album;
+        sg_player.held = queue;
+        [sg_player report];
+    });
+    then(1, ^{
+        check(!rowNamed(window, @"Like It") && autoplayHeading(window) && !autoplaySwitch(window).on, @"without songs the heading stays while it is off");
+        check(sg_player.writes == 0, @"and the queue was not written");
+        flip();
+    });
+    then(1, ^{
+        check([sg_account->_written.lastObject isEqualToString:@"autoplay=1"] && autoplaySwitch(window).on && autoplayHeading(window), @"and turns it on again, with the heading still there");
+        [sg_player report];   // the list is made with the new value before the word of it comes
+        [sg_account set:@"0" for:@"autoplay"];
+    });
+    then(1, ^{
+        check(!autoplaySwitch(window).on && sg_account->_written.count == 2, @"a change from elsewhere is followed and not written");
+        sg_account->_deaf = YES;
+        flip();
+    });
+    then(1, ^{
+        check(!autoplaySwitch(window).on && [sg_notice isEqualToString:@"Could not change Autoplay"], @"a write that changes nothing puts it back and says so");
+        sg_account->_deaf = NO;
+        sg_account->_slow = YES;
+        sg_notice = nil;
+        flip();
+    });
+    then(1, ^{
+        check(autoplaySwitch(window).on && !sg_notice, @"one the account has not answered holds here already");
+        sg_account->_said(8);
+        check(autoplaySwitch(window).on && [sg_notice isEqualToString:@"Autoplay was not saved"], @"one it did not take shows what holds here, and says so");
+        sg_notice = nil;
+        flip();
+    });
+    then(1, ^{
+        void (^first)(NSInteger) = sg_account->_said;
+        sg_account->_slow = NO;
+        flip();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{ first(8); });
+    });
+    then(1.5, ^{
+        check(sg_account->_written.count == 6 && autoplaySwitch(window).on && !sg_notice, @"a second tap before the first is refused: no word, since the last one was taken");
+        [sg_account set:@"0" for:@"autoplay"];
+        [sg_account set:@"0" for:@"user_access_personalized_recs"];
+    });
+    then(1, ^{
+        check(!autoplaySwitch(window) && !autoplayHeading(window), @"without personalized recommendations there is none");
+        [sg_account set:@"1" for:@"user_access_personalized_recs"];
+    });
+    then(1, ^{
+        check(autoplaySwitch(window) && !autoplaySwitch(window).on, @"and it comes back with them");
+        [SGPlayerState().track setValue:@"spotify:episode:one" forKey:@"URI"];
+        SGReportPlayerStateAgain();
+    });
+    then(1, ^{
+        check(!autoplaySwitch(window), @"not for an episode");
+        [SGPlayerState().track setValue:@"spotify:track:queue1" forKey:@"URI"];
+        SGReportPlayerStateAgain();
+        queue.nextTracks = @[];
+        sg_player.held = queue;
+        [sg_player report];
+    });
+    then(1, ^{
+        check(autoplaySwitch(window) && label(@"Nothing plays after this") && !label(@"Nothing plays after this").hidden, @"alone in the list, over the word that nothing plays after this");
+        opened();
+    });
+    then(1.5, ^{
+        check(!find(window, SGRQueueView.class) && sg_account->_left == 1, @"closed, it listens no longer");
+        [sg_account set:@"1" for:@"autoplay"];
+        opened();
+    });
+    then(1.5, ^{
+        check(!autoplayHeading(window), @"on with no songs, no heading");
+        opened();
+    });
+    then(1.5, ^{
+        sg_account = nil;
+        queue.nextTracks = [album arrayByAddingObjectsFromArray:like];
+        sg_player.held = queue;
+        opened();
+    });
+    then(1.5, ^{
+        check(autoplayHeading(window) && !autoplaySwitch(window), @"no switch before the account is known");
         NSLog(@"[harness] queue checks: %lu of %lu right -- %@", (unsigned long)sg_right, (unsigned long)sg_all, sg_right == sg_all ? @"PASS" : @"FAIL");
     });
 }

@@ -10,6 +10,7 @@
 //     scroll   the list moved up and down in code; the log says whether it stayed at its top, then a scrub of
 //              the progress bar begun and ended in code; the log says whether it held the list's pan
 //     podcast  the queue over an episode's transcript, with episodes in it (queue.m); the log says PASS or FAIL
+//     autoplay the switch on that queue's Autoplay heading, over a made-up account (queue.m); the log says PASS or FAIL
 //     cover    the lyric preview given room under a smaller cover, as Spotify lays a track with lyrics out;
 //              the log says whether the cover took that room back, PASS or FAIL
 //     immersive the lyrics left alone: what fades, where the lines go, the tap that brings the controls
@@ -85,6 +86,7 @@ void SGRHarnessDJAsked(BOOL asked);
 void SGRHarnessRunQueue(UIWindow *window);   // queue.m
 extern NSMutableArray<NSNumber *> *sg_harnessTaps;   // stubs.m
 void SGRHarnessRunPodcast(UIWindow *window, UIView *list, UIView *title);
+void SGRHarnessRunAutoplay(UIWindow *window);
 
 static NSString *scenario(void) {
     const char *value = getenv("HARNESS_SCENARIO");
@@ -933,6 +935,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"video"]) [self runVideoChecksWithCover:miniCover title:titleElement];
     else if ([scenario() isEqualToString:@"height"]) [self runHeightChecks];
     else if ([scenario() isEqualToString:@"queue"]) SGRHarnessRunQueue(self.window);
+    else if ([scenario() isEqualToString:@"autoplay"]) SGRHarnessRunAutoplay(self.window);
     else if ([scenario() isEqualToString:@"podcast"]) SGRHarnessRunPodcast(self.window, covers, titleElement);
     else if ([scenario() isEqualToString:@"still"]) { chip.hidden = YES; }   // for a picture of the player as it is
     // Opened, closed and opened again, so a screenshot can be taken of each state and of the move itself.

@@ -5,6 +5,7 @@
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/Player/Autoplay.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/SGLastTrack.h"
@@ -184,7 +185,32 @@ static const NSInteger kPlayed = -1;
 }
 @end
 
-@interface SGRQueueView () <SGQueueEditPlayer, SGPlayerStateObserver, UICollectionViewDelegate>
+// The switch at the end of the Autoplay heading. The whole of this is the switch to a finger.
+@interface SGRQueueSwitch : UIView
+@property (nonatomic, readonly) UISwitch *control;
+@end
+@implementation SGRQueueSwitch
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _control = [UISwitch new];
+    _control.onTintColor = SGRPlayerLitColor();
+    _control.accessibilityLabel = SGL(@"Autoplay");
+    [self addSubview:_control];
+    return self;
+}
+- (CGSize)sizeThatFits:(CGSize)size { return CGSizeMake(_control.bounds.size.width, 44); }
+// On the title's line, whose margins are 12 and 6.
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _control.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds) + 3);
+}
+// A touch beside the switch is given to the part of it that takes touches, which is not the UISwitch itself.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    return [self pointInside:point withEvent:event] ? [_control hitTest:CGPointMake(CGRectGetMidX(_control.bounds), CGRectGetMidY(_control.bounds)) withEvent:event] : nil;
+}
+@end
+
+@interface SGRQueueView () <SGQueueEditPlayer, SGPlayerStateObserver, SGAutoplayObserver, UICollectionViewDelegate>
 @end
 
 @implementation SGRQueueView {
@@ -201,6 +227,9 @@ static const NSInteger kPlayed = -1;
     SGRQueueView *_held;                                      // itself, off screen, until the edits on their way are written
     BOOL _asking, _scrolled;
     BOOL _placing;                                            // the list moves by this view's hand
+    SGAutoplay _autoplay;                                     // Spotify's setting as it is shown, unavailable for an episode
+    BOOL _autoplayWasOff;                                     // since the list opened: its heading stays under the finger
+    __weak UISwitch *_switch;
     CGFloat _height;                                          // of all rows, as it was measured last
     CGFloat _next;                                            // where what comes begins, down the list
 }
@@ -387,8 +416,21 @@ static const NSInteger kPlayed = -1;
     header.contentConfiguration = content;
     header.backgroundConfiguration = UIBackgroundConfiguration.clearConfiguration;
     header.accessibilityTraits = UIAccessibilityTraitHeader;
-    if (part != SGQueuePartQueued) { header.accessories = @[]; return; }
     __weak SGRQueueView *weakSelf = self;
+    if (part == SGQueuePartAutoplay && _autoplay != SGAutoplayUnavailable) {
+        SGRQueueSwitch *end = [SGRQueueSwitch new];
+        end.control.on = _autoplay == SGAutoplayOn;
+        [end.control addAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf setAutoplay:((UISwitch *)action.sender).on]; }]
+              forControlEvents:UIControlEventValueChanged];
+        [end sizeToFit];
+        _switch = end.control;
+        UICellAccessoryCustomView *trailing = [[UICellAccessoryCustomView alloc] initWithCustomView:end placement:UICellAccessoryPlacementTrailing];
+        trailing.maintainsFixedSize = YES;
+        trailing.reservedLayoutWidth = end.bounds.size.width;   // without it UIKit centers the switch where a glyph would stand
+        header.accessories = @[trailing];
+        return;
+    }
+    if (part != SGQueuePartQueued) { header.accessories = @[]; return; }
     UIButtonConfiguration *look = UIButtonConfiguration.plainButtonConfiguration;
     look.attributedTitle = [[NSAttributedString alloc] initWithString:SGL(@"Clear queue") attributes:@{
         NSFontAttributeName: SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryAccessibilityLarge)}];
@@ -400,15 +442,56 @@ static const NSInteger kPlayed = -1;
 }
 
 // The header that names the album or playlist, which can change while its section stays.
-- (void)nameContext {
+- (void)nameContext { [self fillHeaderOf:SGQueuePartComing]; }
+
+- (void)fillHeaderOf:(NSInteger)part {
     for (NSIndexPath *path in [_list indexPathsForVisibleSupplementaryElementsOfKind:UICollectionElementKindSectionHeader]) {
-        if ([self partAt:path.section] != SGQueuePartComing) continue;
+        if ([self partAt:path.section] != part) continue;
         [self fillHeader:(UICollectionViewListCell *)[_list supplementaryViewForElementKind:UICollectionElementKindSectionHeader atIndexPath:path] at:path.section];
     }
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    if (self.window) [self nameContext];
+    if (!self.window) return;
+    [self nameContext];
+    [self followAutoplay];
+}
+
+#pragma mark Autoplay
+
+// Spotify's own page, another device or the switch changed it, or the account's other values did.
+- (void)productState:(id)state stateDidChange:(id)change {
+    [self followAutoplay];
+}
+
+// It is a setting for music.
+- (SGAutoplay)autoplayHere {
+    return isEpisode(SGURIString(SGPlayerState().track.URI)) ? SGAutoplayUnavailable : SGAutoplayNow();
+}
+
+- (void)followAutoplay {
+    // Before Spotify's queue has been read there is nothing to show.
+    if (self.window && _tracks && [self autoplayHere] != _autoplay) [self show];
+}
+
+- (void)showAutoplayAfter:(SGAutoplay)shown {
+    if (_autoplay == shown) return;
+    SGLog(@"redesign queue: autoplay is %@", _autoplay == SGAutoplayOn ? @"on" : _autoplay == SGAutoplayOff ? @"off" : @"not the listener's to change here");
+    // The one switch moves; a header made anew would cut that short, and lose VoiceOver's place.
+    if (_autoplay == SGAutoplayUnavailable || shown == SGAutoplayUnavailable) [self fillHeaderOf:SGQueuePartAutoplay];
+    else [_switch setOn:_autoplay == SGAutoplayOn animated:YES];
+}
+
+- (void)setAutoplay:(BOOL)on {
+    __weak SGRQueueView *weakSelf = self;
+    SGSetAutoplay(on, ^(SGAutoplayChange change) {
+        if (change == SGAutoplaySaved) return;
+        SGRQueueView *view = weakSelf;
+        if (view) [view->_switch setOn:SGAutoplayNow() == SGAutoplayOn animated:YES];
+        BOOL refused = change == SGAutoplayRefused;
+        [SGAlbumQueueNotice showIn:nil title:refused ? SGL(@"Could not change Autoplay") : SGL(@"Autoplay was not saved")
+                            detail:refused ? nil : SGL(@"It can change back later.") symbol:@"exclamationmark.circle"];
+    });
 }
 
 #pragma mark what is shown
@@ -433,6 +516,9 @@ static const NSInteger kPlayed = -1;
         [snapshot appendSectionsWithIdentifiers:@[@(kPlayed)]];
         [snapshot appendItemsWithIdentifiers:played];
     }
+    SGAutoplay shown = _autoplay;
+    _autoplay = [self autoplayHere];
+    if (_autoplay == SGAutoplayOff) _autoplayWasOff = YES;
     BOOL comes = NO;
     for (NSInteger part = SGQueuePartQueued; part < SGQueuePartHidden; part++) {
         NSMutableArray<NSString *> *keys = [NSMutableArray array];
@@ -441,8 +527,9 @@ static const NSInteger kPlayed = -1;
             tracks[entry.key] = entry.track;
             [keys addObject:entry.key];
         }
-        if (!keys.count) continue;
-        comes = YES;
+        if (keys.count) comes = YES;
+        // Without its switch there would be no way back from off.
+        else if (part != SGQueuePartAutoplay || !_autoplayWasOff || _autoplay == SGAutoplayUnavailable) continue;
         [snapshot appendSectionsWithIdentifiers:@[@(part)]];
         [snapshot appendItemsWithIdentifiers:keys];
     }
@@ -453,7 +540,11 @@ static const NSInteger kPlayed = -1;
     BOOL same = [before.sectionIdentifiers isEqualToArray:snapshot.sectionIdentifiers];
     for (NSNumber *section in same ? snapshot.sectionIdentifiers : @[])
         same = same && [[before itemIdentifiersInSectionWithIdentifier:section] isEqualToArray:[snapshot itemIdentifiersInSectionWithIdentifier:section]];
-    if (same) { [self nameContext]; return; }
+    if (same) {
+        [self nameContext];
+        [self showAutoplayAfter:shown];
+        return;
+    }
     _placing = YES;
     // A row under the finger would be dropped into a list that is no longer there.
     [_list cancelInteractiveMovement];
@@ -469,6 +560,7 @@ static const NSInteger kPlayed = -1;
     else if (_scrolled && !edit && before.numberOfItems) _list.contentOffset = CGPointMake(0, MAX(0, _list.contentOffset.y + _next - from));
     _placing = NO;
     [self nameContext];
+    [self showAutoplayAfter:shown];
 }
 
 // The first row on screen that `snapshot` has too, and how far under the list's top it is. A played song is known by its UID:
@@ -546,6 +638,7 @@ static const NSInteger kPlayed = -1;
         _observed = player;
         [player addPlayerQueueObserver:self];
         SGAddPlayerStateObserver(self);
+        SGAddAutoplayObserver(self);
     }
     [_editor reload];
 }
@@ -553,6 +646,7 @@ static const NSInteger kPlayed = -1;
 - (void)unobserve {
     [_observed removePlayerQueueObserver:self];
     _observed = nil;
+    SGRemoveAutoplayObserver(self);
     // Not in the middle of the editor's own work.
     if (_held) dispatch_async(dispatch_get_main_queue(), ^{ if (!self.window) self->_held = nil; });
 }
